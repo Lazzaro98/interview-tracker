@@ -1,12 +1,13 @@
 import { freshState, problemDefaults } from "./curriculum.js";
 import { createCompanyUI } from "./company-ui.js";
+import { createDesignUI } from "./design-ui.js";
 import { linkNewCurriculumProblem } from "./companies.js";
 import { descriptionFor } from "./statements.js";
 import { GitHubStore, SyncEngine, SYNC_REPO } from "./sync.js";
 import { allNotes, canRead, headings, noteKind, noteUrl, renderMarkdown, sectionFor } from "./notes.js";
 import { STATUSES, INDEPENDENCE, UNDERSTANDING, completed, attempted, today, addDays,
   minutesFor, statistics, startAttempt, queueReview, recordReview, carryForward, deleteProblem,
-  validateState, csvExport } from "./model.js";
+  validateState, csvExport, addToPlan } from "./model.js";
 
 const KEY = "interview-atlas-v1";
 const $ = s => document.querySelector(s);
@@ -126,6 +127,7 @@ function overview() {
     <section class="card"><div class="section-heading"><h2>Up for review</h2><button class="ghost" data-view="reviews">All reviews →</button></div>
     ${due.length ? due.slice(0, 3).map(p => `<div class="review-row"><div class="review-info"><button class="ghost" data-edit="${p.id}">${e(p.title)}</button><small>${diff(p)} ${p.nextReview ? `Due ${e(p.nextReview)}` : "Ready to revisit"}</small></div><button class="review-action" data-review="${p.id}">Record review</button></div>`).join("") : `<p class="muted">You're all caught up.</p>`}</section>
     <section class="card notes-shortcut space"><div><h2>Your study notes</h2><p class="muted">Explanations, mistakes, and reminders — together.</p></div><button data-view="notes">Open library →</button></section>
+    ${designUI.overviewCard()}
     <details class="disclosure space" id="more-stats"><summary>More stats</summary><div class="disclosure-body">
     <div class="grid metrics">${metric("Independently solved", stats.independent, "Completed with recorded independence")}
     ${metric("Solved with assistance", stats.hints, "Completed with hints or a solution")}
@@ -186,7 +188,7 @@ function reviews() {
   const queue = state.problems.filter(p => p.reviewRequired).sort((a, b) => (a.nextReview || "").localeCompare(b.nextReview || ""));
   return heading("Review queue", "Rebuild the skill without the hint. A failed recall is useful feedback.", `<button data-view="curriculum">Add from practice</button>`)
     + `<div class="notice info">Intervals: ${state.settings.intervals.join(" → ")} days. Again resets to the first interval; Hard keeps the stage; Good advances one; Easy advances two. Mastery is never awarded automatically.</div>
-    <section class="card">${queue.length ? queue.map(p => `<div class="review-row"><div class="review-info"><button class="ghost" data-edit="${p.id}">${p.id}. ${e(p.title)}</button><small>${badge(p.status)} ${p.nextReview ? `${p.nextReview <= today() ? "Due" : "Scheduled"}: ${p.nextReview}` : "Ready to revisit"} · ${p.reviews.length} review${p.reviews.length === 1 ? "" : "s"}</small></div><button class="review-action" data-review="${p.id}">Record review</button></div>`).join("") : `<div class="empty">Your queue is clear. Add a problem through its detail panel.</div>`}</section>`;
+    <section class="card">${queue.length ? queue.map(p => `<div class="review-row"><div class="review-info"><button class="ghost" data-edit="${p.id}">${p.id}. ${e(p.title)}</button><small>${badge(p.status)} ${p.nextReview ? `${p.nextReview <= today() ? "Due" : "Scheduled"}: ${p.nextReview}` : "Ready to revisit"} · ${p.reviews.length} review${p.reviews.length === 1 ? "" : "s"}</small></div><button class="review-action" data-review="${p.id}">Record review</button></div>`).join("") : `<div class="empty">Your queue is clear. Add a problem through its detail panel.</div>`}</section>${designUI.reviewSection()}`;
 }
 function notesView() {
   const notes = allNotes(state), doc = notes.find(n => n.id === activeNote);
@@ -236,7 +238,7 @@ function navigate(nextView, docId = null, section = "") {
 }
 function readRoute() {
   const parts = location.hash.slice(1).split("/");
-  if (["overview", "curriculum", "reviews", "planner", "data", "notes", "companies"].includes(parts[0])) {
+  if (["overview", "curriculum", "reviews", "planner", "data", "notes", "companies", "design"].includes(parts[0])) {
     view = parts[0];
     try { activeNote = view === "notes" && parts[1] ? decodeURIComponent(parts[1]) : null;
       pendingSection = activeNote ? decodeURIComponent(parts[2] || "note-start") : null;
@@ -246,21 +248,22 @@ function readRoute() {
 function planner() {
   const plan = state.plans[selectedDate] || [], goal = state.dailyGoals[selectedDate] ?? state.settings.dailyMinutes;
   const planned = plan.reduce((a, p) => a + p.minutes, 0);
-  const actual = state.sessions.filter(s => s.date === selectedDate).reduce((a, s) => a + s.minutes, 0);
+  const actual = state.sessions.filter(s => s.date === selectedDate).reduce((a, s) => a + s.minutes, 0) + designUI.minutesOn(selectedDate);
   return heading("Daily planner", "Balance new problems with spaced repetition. Estimates can move.")
     + `<div class="plan-controls"><label>Study date<input id="plan-date" type="date" value="${selectedDate}"></label><label>Daily goal (minutes)<input id="day-goal" type="number" min="0" max="1440" value="${goal}"></label><button data-action="save-goal">Save goal</button><button data-action="carry">Move unfinished to next day</button></div>
     <div class="grid metrics">${[["Planned", `${planned} min`], ["Logged", `${actual} min`], ["Budget", `${goal} min`], ["Remaining budget", `${Math.max(0, goal - planned)} min`]].map(([k, v]) => `<div class="metric"><div class="label">${k}</div><div class="value">${v}</div></div>`).join("")}</div>
     ${planned > goal ? `<div class="notice">Your plan is ${planned - goal} minutes over budget. Reduce the scope or move an item; the schedule is not a deadline.</div>` : ""}
     <section class="card"><h2>Add to the day</h2><form id="plan-form" class="inline-form">
-    <label>Problem<select name="problemId">${state.problems.map(p => option(String(p.id), "", `${p.id}. ${p.title}`)).join("")}</select></label>
+    <label>Problem or topic<select name="planItem"><optgroup label="Practice problems">${state.problems.map(p => option(String(p.id), "", `${p.id}. ${p.title}`)).join("")}</optgroup>${designUI.planOptions()}</select></label>
     ${select("Session type", "kind", option("new", "new", "New / continue") + option("review", "", "Review"))}
     ${field("Planned minutes", "minutes", 30, "number", 'min="0" max="1440" required')}
     <button class="primary">Add to plan</button></form></section>
     <section class="card space"><h2>Your sessions</h2>${plan.length ? plan.map((item, index) => {
+      if (item.designId) return designUI.planRow(item, index);
       const p = state.problems.find(p => p.id === item.problemId);
       return `<div class="plan-row"><input aria-label="Session finished: ${e(p.title)}" type="checkbox" data-plan-done="${index}"${item.done ? " checked" : ""}><div><button class="ghost" data-edit="${p.id}">${e(p.title)}</button><small>${item.kind === "review" ? "Review" : "New / continue"} · ${item.minutes} planned minutes</small></div><div class="actions"><button data-log="${p.id}">Log time</button>${item.kind === "review" ? `<button data-review="${p.id}">Review</button>` : ""}<button class="danger" data-plan-remove="${index}" aria-label="Remove ${e(p.title)} from plan">×</button></div></div>`;
     }).join("") : `<div class="empty">No sessions planned. Try one new problem and one short review.</div>`}<p class="fine space">Checking a session finishes the plan item, not the problem. Update problem status separately.</p></section>
-    <section class="card space"><h2>Logged time</h2>${state.sessions.map((s, index) => ({ s, index })).filter(({ s }) => s.date === selectedDate).map(({ s, index }) => `<div class="plan-row"><div>${e(state.problems.find(p => p.id === s.problemId)?.title)}<small> · ${s.minutes} minutes</small></div><button class="danger" data-session-remove="${index}">Remove log</button></div>`).join("") || `<p class="muted">No time logged on this date.</p>`}</section>`;
+    <section class="card space"><h2>Logged time</h2>${state.sessions.map((s, index) => ({ s, index })).filter(({ s }) => s.date === selectedDate).map(({ s, index }) => `<div class="plan-row"><div>${e(state.problems.find(p => p.id === s.problemId)?.title)}<small> · ${s.minutes} minutes</small></div><button class="danger" data-session-remove="${index}">Remove log</button></div>`).join("") + designUI.sessionRows(selectedDate) || `<p class="muted">No time logged on this date.</p>`}</section>`;
 }
 function dataView() {
   return heading("Your data, your workspace.", "Local-first storage with optional automatic sync through your GitHub account.")
@@ -296,11 +299,11 @@ function render() {
     b.classList.toggle("active", b.dataset.view === view);
     if (b.closest("nav")) b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false");
   });
-  $("#review-count").textContent = state.problems.filter(p => p.reviewRequired).length || "";
+  $("#review-count").textContent = state.problems.filter(p => p.reviewRequired).length + designUI.reviewCount() || "";
   $("#menu-current").textContent = ({ overview: "Overview", curriculum: "Practice", reviews: "Review queue", notes: "Study notes",
-    companies: "Company Interview Prep", planner: "Daily planner", data: "Data & settings" })[view];
+    companies: "Company Interview Prep", design: designUI.label(), planner: "Daily planner", data: "Data & settings" })[view];
   $("#content").innerHTML = (storageBlocked ? `<div class="notice storage-warning">Stored data could not be loaded safely. It has NOT been overwritten. Use Data & settings to export/recover or import a valid backup.</div>` : "")
-    + ({ overview, curriculum, reviews, planner, data: dataView, notes: notesView, companies: companyUI.view }[view])();
+    + ({ overview, curriculum, reviews, planner, data: dataView, notes: notesView, companies: companyUI.view, design: designUI.view }[view])();
   document.querySelectorAll("details[data-topic]").forEach(d => d.addEventListener("toggle", () => {
     if (d.open) expanded.add(d.dataset.topic); else expanded.delete(d.dataset.topic);
   }));
@@ -563,15 +566,15 @@ document.addEventListener("submit", event => {
   });
   if (formId === "plan-form") success = mutate(s => {
     s.plans[selectedDate] ||= [];
-    const item = { problemId: Number(val("problemId")), kind: val("kind"), minutes: Number(val("minutes")), done: false };
-    const existing = s.plans[selectedDate].find(x => x.problemId === item.problemId && x.kind === item.kind);
-    if (existing) existing.minutes += item.minutes; else s.plans[selectedDate].push(item);
+    const choice = val("planItem"), base = { kind: val("kind"), minutes: Number(val("minutes")) };
+    addToPlan(s, selectedDate, choice.startsWith("design:") ? { designId: choice.slice(7), ...base } : { problemId: Number(choice), ...base });
   });
   if (formId === "settings-form") success = mutate(s => {
     s.settings.dailyMinutes = Number(val("dailyMinutes"));
     s.settings.intervals = val("intervals").split(",").map(x => Number(x.trim()));
     for (const p of s.problems) p.reviewStage = Math.min(p.reviewStage, s.settings.intervals.length - 1);
     for (const p of s.companyPrep?.tasks || []) p.reviewStage = Math.min(p.reviewStage, s.settings.intervals.length - 1);
+    for (const p of [...(s.systemDesign?.topics || []), ...(s.systemDesign?.problems || [])]) p.reviewStage = Math.min(p.reviewStage, s.settings.intervals.length - 1);
   });
   if (success) { $("#editor").close(); toast("Saved on this device."); }
 });
@@ -583,6 +586,7 @@ $("#import-file").addEventListener("change", async event => {
     const candidate = validateState(JSON.parse(await file.text()));
     if (candidate.documents === undefined && state.documents) candidate.documents = structuredClone(state.documents);
     if (candidate.companyPrep === undefined && state.companyPrep) candidate.companyPrep = structuredClone(state.companyPrep);
+    if (candidate.systemDesign === undefined && state.systemDesign) candidate.systemDesign = structuredClone(state.systemDesign);
     if (!confirm(`Replace this browser's workspace with ${candidate.problems.length} problems from this backup?${syncEngine ? " This change will also sync to connected devices." : ""}`)) return;
     persist(candidate, true); render(); toast(syncEngine ? "Backup imported. Sync scheduled." : "Backup imported. Other devices are unchanged.");
   } catch (error) { toast(`Import failed: ${error.message}`); }
@@ -631,11 +635,13 @@ window.addEventListener("online", () => syncEngine?.schedule(0));
 window.addEventListener("hashchange", () => {
   closeMenu(); readRoute(); render();
   if (view === "companies" && !location.hash.split("/")[3]) window.scrollTo({ top: 0 });
+  if (view === "design") window.scrollTo({ top: 0 });
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") syncEngine?.schedule(0);
 });
 $("#editor").addEventListener("close", () => syncEngine?.schedule());
+const designUI = createDesignUI({ state: () => state, mutate, dialog: openDialog, close: () => $("#editor").close(), toast, download, render });
 const companyUI = createCompanyUI({ state: () => state, mutate, dialog: openDialog, close: () => $("#editor").close(), toast, download, render });
 function closeMenu() {
   $(".sidebar").classList.remove("menu-open");

@@ -1,4 +1,5 @@
 import { validateCompanyPrep, preserveLinkedProblem, validateDiagrams } from "./companies.js";
+import { validateSystemDesign, designSessions, findRecord, ensureItem, plannedKey } from "./design.js";
 export const STATUSES = ["TODO", "IN PROGRESS", "DONE", "REVIEW"];
 export const INDEPENDENCE = ["Not Attempted", "Independently Solved", "Minor Hint", "Major Hint", "Solution Needed"];
 export const UNDERSTANDING = ["Not Learned", "Familiar", "Understood", "Can Solve Independently", "Mastered"];
@@ -18,7 +19,7 @@ export const minutesFor = (state, id) => (state.problems.find(p => p.id === id)?
 export function statistics(state, date = today()) {
   const all = state.problems, done = all.filter(completed);
   const activity = {};
-  for (const s of state.sessions) activity[s.date] = (activity[s.date] || 0) + s.minutes;
+  for (const s of [...state.sessions, ...designSessions(state)]) activity[s.date] = (activity[s.date] || 0) + s.minutes;
   let cursor = activity[date] ? date : addDays(date, -1), streak = 0;
   while (activity[cursor] > 0) { streak++; cursor = addDays(cursor, -1); }
   const rank = new Map(state.topics.map((t, i) => [t.id, i]));
@@ -75,12 +76,23 @@ export function carryForward(state, from) {
   const remaining = (state.plans[from] || []).filter(x => !x.done);
   state.plans[to] ||= [];
   for (const item of remaining) {
-    const existing = state.plans[to].find(x => x.problemId === item.problemId && x.kind === item.kind);
+    const existing = state.plans[to].find(x => plannedKey(x) === plannedKey(item) && x.kind === item.kind);
     if (existing) { existing.minutes += item.minutes; existing.done = false; }
     else state.plans[to].push({ ...item });
   }
   state.plans[from] = (state.plans[from] || []).filter(x => x.done);
   return to;
+}
+export function addToPlan(state, date, item) {
+  const kind = item.kind, minutes = item.minutes;
+  if (!["new", "review"].includes(kind) || !Number.isSafeInteger(minutes) || minutes < 0 || minutes > 1440) throw new Error("Invalid plan item.");
+  const entry = item.designId ? { designId: item.designId, kind, minutes, done: false } : { problemId: item.problemId, kind, minutes, done: false };
+  if (entry.designId) ensureItem(state, entry.designId);
+  state.plans[date] ||= [];
+  const existing = state.plans[date].find(x => plannedKey(x) === plannedKey(entry) && x.kind === kind);
+  if (existing) { existing.minutes = Math.min(1440, existing.minutes + minutes); return existing; }
+  state.plans[date].push(entry);
+  return entry;
 }
 export function deleteProblem(state, id) {
   preserveLinkedProblem(state, id);
@@ -139,7 +151,8 @@ export function validateState(input) {
   requireThat(Array.isArray(s.sessions) && s.sessions.every(x => object(x) && ids.has(x.problemId)
     && dateOK(x.date) && Number.isSafeInteger(x.minutes) && x.minutes > 0 && x.minutes <= 1440), "Invalid study sessions.");
   requireThat(object(s.plans) && Object.entries(s.plans).every(([date, items]) => dateOK(date)
-    && Array.isArray(items) && items.every(x => object(x) && ids.has(x.problemId)
+    && Array.isArray(items) && items.every(x => object(x)
+      && (x.designId === undefined ? ids.has(x.problemId) : x.problemId === undefined && !!findRecord(s, x.designId))
       && ["new", "review"].includes(x.kind) && nonnegative(x.minutes) && x.minutes <= 1440 && typeof x.done === "boolean")), "Invalid daily plans.");
   requireThat(object(s.dailyGoals) && Object.entries(s.dailyGoals).every(([d, m]) => dateOK(d) && nonnegative(m) && m <= 1440), "Invalid daily goals.");
   if (s.documents !== undefined) {
@@ -156,6 +169,7 @@ export function validateState(input) {
         && Number.isSafeInteger(link.problemId) && link.problemId > 0 && safeText(link.heading)), "Invalid document links.");
     }
   }
+  validateSystemDesign(s);
   validateCompanyPrep(s);
   return s;
 }

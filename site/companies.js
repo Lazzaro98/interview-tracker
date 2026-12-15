@@ -1,5 +1,6 @@
 import { problemDefaults } from "./curriculum.js";
 import { validateState, completed, today, addDays, minutesFor } from "./model.js";
+import { ensureItem } from "./design.js";
 
 export const CATEGORIES = ["Coding", "System Design", "Technical", "Behavioral & HR", "Probability & Reasoning"];
 export const RELIABILITY = ["Official Company Source", "Firsthand Candidate Report", "Multiple Independent Reports",
@@ -23,13 +24,14 @@ export function taskDefaults(title = "") {
 export const sourceDefaults = () => ({ id: uid("source"), platform: "", url: "", date: null,
   reliability: "Unverified Report", reportId: "", notes: "" });
 export function questionDefaults() {
-  return { id: uid("question"), taskId: null, curriculumId: null, category: "Coding",
+  return { id: uid("question"), taskId: null, curriculumId: null, designId: null, category: "Coding",
     provenance: "Internet report", reliability: "Unverified Report", priority: "Medium",
     technologies: "", round: "", reportedRole: "", reportedDate: null, companyNotes: "", description: "", sources: [], group: "" };
 }
-export const getTask = (s, q) => q.curriculumId !== null
-  ? s.problems.find(p => p.id === q.curriculumId) : s.companyPrep?.tasks.find(p => p.id === q.taskId);
-export const taskMinutes = (s, q) => q.curriculumId !== null ? minutesFor(s, q.curriculumId)
+export const designLink = q => q.designId ?? null;
+export const getTask = (s, q) => designLink(q) !== null ? s.systemDesign?.problems.find(p => p.id === q.designId)
+  : q.curriculumId !== null ? s.problems.find(p => p.id === q.curriculumId) : s.companyPrep?.tasks.find(p => p.id === q.taskId);
+export const taskMinutes = (s, q) => q.curriculumId !== null && designLink(q) === null ? minutesFor(s, q.curriculumId)
   : (getTask(s, q)?.historicalMinutes || 0) + (getTask(s, q)?.sessions || []).reduce((sum, x) => sum + x.minutes, 0);
 export const upcoming = (c, date = today()) => c.interviews.filter(i => i.status === "Scheduled" && i.date && i.date >= date)
   .sort((a, b) => a.date.localeCompare(b.date))[0]?.date || null;
@@ -37,7 +39,7 @@ export const interviewedHere = c => c.interviews.some(i => i.status === "Complet
   || c.experiences.some(x => x.kind === "Our interview") || c.questions.some(q => q.provenance === "Our interview");
 export function companyStats(s, c, category = "") {
   const questions = c.questions.filter(q => !category || q.category === category);
-  const tasks = [...new Map(questions.map(q => [q.curriculumId !== null ? `lc-${q.curriculumId}` : q.taskId, getTask(s, q)])).values()];
+  const tasks = [...new Map(questions.map(q => [designLink(q) !== null ? q.designId : q.curriculumId !== null ? `lc-${q.curriculumId}` : q.taskId, getTask(s, q)])).values()];
   const done = tasks.filter(completed).length;
   return { total: tasks.length, done, mastered: tasks.filter(t => t.understanding === "Mastered").length,
     reported: questions.filter(q => q.provenance !== "Suggested practice").length,
@@ -96,7 +98,7 @@ export function validateCompanyPrep(s) {
     for (const i of c.interviews) requireThat(ROUND_TYPES.includes(i.type) && ["Scheduled", "Completed", "Cancelled"].includes(i.status)
       && dateOK(i.date) && text(i.notes), "Invalid interview round.");
     for (const q of c.questions) {
-      requireThat((q.curriculumId === null) !== (q.taskId === null), "A question must have exactly one shared task.");
+      requireThat([q.curriculumId, q.taskId, designLink(q)].filter(x => x !== null).length === 1, "A question must have exactly one shared task.");
       requireThat(!!getTask(s, q), "Missing shared question progress.");
       requireThat(CATEGORIES.includes(q.category) && PROVENANCE.includes(q.provenance) && RELIABILITY.includes(q.reliability)
         && ["High", "Medium", "Low"].includes(q.priority) && dateOK(q.reportedDate), "Invalid question classification.");
@@ -129,7 +131,11 @@ export function addQuestion(s, c, input) {
   const lc = raw.leetcodeId ? Number(raw.leetcodeId) : raw.curriculumId;
   const main = lc && s.problems.find(p => p.id === lc);
   let task;
-  if (main) { q.curriculumId = main.id; q.taskId = null; }
+  if (raw.designId) {
+    requireThat(/^sdp-[a-z0-9-]+$/.test(raw.designId), "Unknown System Design practical problem.");
+    ensureItem(s, raw.designId);
+    q.designId = raw.designId; q.curriculumId = null; q.taskId = null;
+  } else if (main) { q.curriculumId = main.id; q.taskId = null; }
   else {
     task = lc && s.companyPrep.tasks.find(t => t.leetcodeId === lc);
     if (!task) {
@@ -141,7 +147,7 @@ export function addQuestion(s, c, input) {
     }
     q.taskId = task.id; q.curriculumId = null;
   }
-  const duplicate = c.questions.find(x => x.curriculumId === q.curriculumId && x.taskId === q.taskId);
+  const duplicate = c.questions.find(x => x.curriculumId === q.curriculumId && x.taskId === q.taskId && designLink(x) === q.designId);
   if (duplicate) {
     duplicate.sources.push(...q.sources.filter(source => !duplicate.sources.some(x =>
       x.url === source.url && x.platform === source.platform && x.reportId === source.reportId)));
@@ -188,6 +194,7 @@ export function exportCompany(s, c) {
     tasks: s.companyPrep.tasks.filter(t => c.questions.some(q => q.taskId === t.id)),
     linkedProgress: s.problems.filter(p => c.questions.some(q => q.curriculumId === p.id)),
     sessions: s.sessions.filter(x => c.questions.some(q => q.curriculumId === x.problemId)),
+    designProblems: (s.systemDesign?.problems || []).filter(p => c.questions.some(q => designLink(q) === p.id)),
     documents: (s.documents || []).filter(d => c.documentIds.includes(d.id)) };
 }
 export function importResearch(s, input, selectedId = null) {
@@ -206,7 +213,14 @@ export function importResearch(s, input, selectedId = null) {
       if (!existing) s.documents.push(structuredClone(d));
     }
     for (const q of c.questions) {
-      if (q.curriculumId !== null) {
+      if (designLink(q) !== null) {
+        requireThat(/^sdp-[a-z0-9-]+$/.test(q.designId), "Unknown System Design practical problem.");
+        if (!s.systemDesign?.problems.some(p => p.id === q.designId)) {
+          const exported = (input.designProblems || []).find(p => p.id === q.designId);
+          const rec = ensureItem(s, q.designId);
+          if (exported) Object.assign(rec, structuredClone(exported));
+        }
+      } else if (q.curriculumId !== null) {
         if (!s.problems.some(p => p.id === q.curriculumId)) {
           const p = input.linkedProgress.find(p => p.id === q.curriculumId);
           requireThat(!!p, "Missing exported shared task.");

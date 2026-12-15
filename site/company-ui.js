@@ -3,7 +3,9 @@ import { CATEGORIES, RELIABILITY, PROVENANCE, APPLICATIONS, ROUND_TYPES, uid, em
   generatePlan, exportCompany, importResearch, interviewedHere } from "./companies.js";
 import { STATUSES, INDEPENDENCE, UNDERSTANDING, today, completed, startAttempt, recordReview, queueReview } from "./model.js";
 import { escapeHtml as e, renderMarkdown } from "./notes.js";
+import { PROBLEMS, linkQuestionToDesign, SD_STATUS_LABEL } from "./design.js";
 
+const designSelect = (value = "", label = "Link to System Design practical problem") => `<label>${e(label)}<select name="designId">${option("", value, "Not linked")}${PROBLEMS.map(p => option(p.id, value, `${p.problemType} · ${p.difficulty} · ${p.title}`)).join("")}</select></label>`;
 const tabs = [["overview", "Overview"], ["coding", "Coding Questions"], ["design", "System Design"],
   ["technical", "Technical Questions"], ["behavioral", "Behavioral & HR"], ["reasoning", "Probability & Reasoning"],
   ["experiences", "Interview Experiences"], ["notes", "Notes"]];
@@ -61,7 +63,7 @@ export function createCompanyUI({ state: read, mutate, dialog, close, toast, dow
     return `<article class="company-question"><div><small>${e(c.name)}${q.group ? ` · ${e(q.group)}` : ""}</small>
       <h3>${button("question", t.title, q.id, `data-company="${e(c.id)}"`)}</h3>
       <div class="company-tags">${tag(q.provenance)}${tag(q.category)}${tag(t.status)}${tag(q.priority + " priority")}</div>
-      <small>${e(q.reliability)}${q.curriculumId !== null ? ` · Linked to Practice #${q.curriculumId}` : ""}</small></div>
+      <small>${e(q.reliability)}${q.curriculumId !== null ? ` · Linked to Practice #${q.curriculumId}` : ""}${q.designId ? ` · Linked to System Design practical problem` : ""}</small></div>
       ${button("review", "Review", q.id, `data-company="${e(c.id)}"`)}</article>`;
   }).join("")}</div>` : `<p class="empty">No matching questions.</p>`;
   function questionFilters(s, entries, fixedCompany = false, fixedCategory = false) {
@@ -168,6 +170,7 @@ export function createCompanyUI({ state: read, mutate, dialog, close, toast, dow
   }
   function questionEditor(c, q = null, category = "Coding") {
     const s = read(), t = q && getTask(s, q), meta = q || { ...questionDefaults(), category };
+    if (q?.designId) return designQuestionEditor(c, q, t, s);
     const p = t || { title: "", difficulty: "Unknown", pattern: "", description: "", leetcodeId: null, leetcodeUrl: "", followUps: "" };
     edit(c, q ? p.title : "Add company question", form("question", q?.id || "", `
       ${q ? `<div class="company-tags">${tag(meta.provenance)}${tag(meta.reliability)}</div>${meta.curriculumId !== null ? `<div class="notice info">Shared with Practice #${meta.curriculumId}. Status, notes, solution, attempts and review history update the same record.</div>` : ""}
@@ -179,6 +182,7 @@ export function createCompanyUI({ state: read, mutate, dialog, close, toast, dow
       ${q ? select("Status", "status", STATUSES, t.status) : field("LeetCode ID (links existing progress)", "leetcodeId", "", "number", 'min="1"')}
       ${select("Difficulty", "difficulty", ["E", "M", "H", "Mixed", "Unknown"], p.difficulty)}
       ${q ? "" : field("Direct LeetCode URL (optional)", "leetcodeUrl", "", "url")}
+      ${!q || q.category === "System Design" || meta.category === "System Design" ? designSelect("", q ? "Move progress to System Design practical problem" : "Link to System Design practical problem (shares progress)") : ""}
       ${area("Full description / known constraints", "description", meta.description || p.description || "")}
       ${area("Company-specific notes", "companyNotes", meta.companyNotes)}</div>
       ${disclosure("Question context & sources", `<div class="form-grid">
@@ -209,6 +213,26 @@ export function createCompanyUI({ state: read, mutate, dialog, close, toast, dow
         <div class="actions">${button("attempt", "Start attempt", q.id)}${button("time", "Log time", q.id)}${button("review", "Record review", q.id)}
         ${button("question-remove", "Remove from company", q.id, 'class="danger"')}</div>` : ""}
       <p class="fine">Reported does not mean independently verified. Suggested practice is not counted as a reported interview question.</p>`, "Save question"));
+  }
+  function designQuestionEditor(c, q, t, s) {
+    edit(c, t.title, form("question", q.id, `
+      <div class="notice info">Shared with the System Design practical problem “${e(t.title)}”. Status (${e(SD_STATUS_LABEL[t.status])}), notes, design work, time and reviews are tracked in one record.
+        <a href="#design/problems" data-sd="open" data-id="${e(q.designId)}">Open in System Design ↗</a></div>
+      <div class="company-tags">${tag(q.provenance)}${tag(q.reliability)}${tag(t.understanding)}</div>
+      ${q.group ? `<p>Multi-part problem: ${e(q.group)}</p>` : ""}
+      <div class="form-grid">${select("Category", "category", CATEGORIES, q.category)}
+      ${select("Origin", "provenance", PROVENANCE, q.provenance)}${select("Source reliability", "reliability", RELIABILITY, q.reliability)}
+      ${select("Priority", "priority", ["High", "Medium", "Low"], q.priority)}
+      ${area("Reported description / known constraints", "description", q.description)}
+      ${area("Company-specific notes", "companyNotes", q.companyNotes)}</div>
+      ${disclosure("Question context & sources", `<div class="form-grid">
+        ${field("Technologies / topics", "technologies", q.technologies)}
+        ${field("Reported interview round", "round", q.round)}${field("Reported role", "reportedRole", q.reportedRole)}
+        ${field("Reported interview date", "reportedDate", q.reportedDate, "date")}${field("Multi-part group / parent title", "group", q.group)}</div>${sourceFields(q.sources)}`)}
+      <p>Total study time: ${taskMinutes(s, q)} minutes</p>
+      <div class="actions">${button("time", "Log time", q.id)}${button("review", "Record review", q.id)}
+      ${button("question-remove", "Remove from company", q.id, 'class="danger"')}</div>
+      <p class="fine">Reported does not mean independently verified.</p>`, "Save question"));
   }
   function experienceEditor(c, x = null) {
     x ||= { id: uid("experience"), title: "", kind: "Internet research", round: "", role: "", date: null, body: "", notes: "", sources: [] };
@@ -338,7 +362,10 @@ export function createCompanyUI({ state: read, mutate, dialog, close, toast, dow
             addQuestion(s, c, { title: val("title"), leetcodeId: num("leetcodeId"), leetcodeUrl: val("leetcodeUrl"),
               difficulty: val("difficulty"), description: val("description"), pattern: val("pattern"), followUps: val("followUps"),
               ...Object.fromEntries(["category", "provenance", "reliability", "priority", "companyNotes", "technologies", "round", "reportedRole", "group"].map(k => [k, val(k)])),
-              reportedDate: val("reportedDate") || null, sources: readSources(el) });
+              reportedDate: val("reportedDate") || null, sources: readSources(el), designId: val("designId") || null });
+          } else if (q.designId) {
+            for (const key of ["category", "provenance", "reliability", "priority", "companyNotes", "technologies", "round", "reportedRole", "group"]) q[key] = val(key);
+            q.reportedDate = val("reportedDate") || null; q.sources = readSources(el); q.description = val("description");
           } else {
             for (const key of ["category", "provenance", "reliability", "priority", "companyNotes", "technologies", "round", "reportedRole", "group"]) q[key] = val(key);
             q.reportedDate = val("reportedDate") || null; q.sources = readSources(el); q.description = val("description");
@@ -357,6 +384,10 @@ export function createCompanyUI({ state: read, mutate, dialog, close, toast, dow
             if (!t.reviewRequired) t.nextReview = null;
             if (t.diagrams || diagram) t.diagrams = (t.diagrams || []).filter((_, i) => !data.has(`remove-diagram-${i}`));
             if (diagram) t.diagrams.push({ image: diagram, caption: val("diagram-caption") });
+            if (val("designId")) {
+              if (q.curriculumId !== null) throw new Error("LeetCode practice questions cannot be linked to a System Design problem.");
+              linkQuestionToDesign(s, q, val("designId"));
+            }
           }
         } else if (type === "time" || type === "review") {
           const q = c.questions.find(q => q.id === id), t = getTask(s, q);

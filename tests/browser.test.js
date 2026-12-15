@@ -128,11 +128,11 @@ try {
   assert.equal(p.nextReview, addDays(today(), 1));
 
   await navigate("planner");
-  await page.locator("#plan-form [name=problemId]").selectOption("125");
+  await page.locator("#plan-form [name=planItem]").selectOption("125");
   await page.locator("#plan-form [name=kind]").selectOption("review");
   await page.locator("#plan-form [name=minutes]").fill("15");
   await page.getByRole("button", { name: "Add to plan", exact: true }).click();
-  await page.locator("#plan-form [name=problemId]").selectOption("560");
+  await page.locator("#plan-form [name=planItem]").selectOption("560");
   await page.locator("#plan-form [name=minutes]").fill("45");
   await page.getByRole("button", { name: "Add to plan", exact: true }).click();
   await page.locator('[data-plan-done="0"]').check();

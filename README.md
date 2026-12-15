@@ -67,6 +67,24 @@ They stay in the private workspace; missing logos use clearly labeled initials.
 The existing 900 KB total sync limit still applies. Prefer small diagrams or links
 in Markdown. No external image hosts receive private data.
 
+## System Design
+
+**System Design** (`#design`) adds a beginner-first curriculum: an overview with a
+diagram, a six-phase roadmap, Low-Level Design (OOD, principles, design patterns,
+concurrency), High-Level Design (building blocks, distributed systems, reliability,
+interview methodology), an AI Infrastructure specialization, 28 practical LLD/HLD
+problems, resources and notes. Topics and problems are content stubs; lessons and
+solutions are added while learning. Everything starts as Not Started / Not Learned.
+
+Progress lives in the optional `systemDesign` field of the same synced workspace.
+Each topic tracks status, understanding level, dates, time, notes, resources and
+reviews; patterns and distributed concepts have extra structured note fields.
+Completed is separate from Mastered, which requires the explicit mastery checks.
+Phases never lock topics; order, priority, planned minutes and dates are editable.
+Topics and problems appear in the Review queue and Daily planner. A company System
+Design question can link to a practical problem, sharing its progress.
+Legacy backups without `systemDesign` keep the current System Design workspace.
+
 ## Updating the study library
 
 The Markdown references, problem notes, and original guides (including interview preparation) are stored

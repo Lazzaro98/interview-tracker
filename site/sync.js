@@ -1,5 +1,6 @@
 import { freshState } from "./curriculum.js";
 import { validateState } from "./model.js";
+import { emptyDesign, recordDefaults, ITEMS } from "./design.js";
 
 export const SYNC_REPO = "Lazzaro98/interview-tracker-data";
 const canonical = value => JSON.stringify(value, (_, v) =>
@@ -18,6 +19,20 @@ function merge(base, local, remote, path) {
   if (equal(remote, base)) return local;
   if (path === "workspace.companyPrep" && base === undefined && object(local) && object(remote))
     return merge({ companies: [], tasks: [] }, local, remote, path);
+  if (path === "workspace.systemDesign" && base === undefined && object(local) && object(remote))
+    return merge(emptyDesign(), local, remote, path);
+  // The same topic/problem record created independently on two devices starts from catalog defaults.
+  const created = path.match(/^workspace\.systemDesign\.(?:topics|problems)\[([a-z0-9-]+)\]$/);
+  if (created && base === undefined && ITEMS.has(created[1]) && object(local) && object(remote))
+    return merge(recordDefaults(created[1]), local, remote, path);
+  // Study sessions logged on both devices are appended, not treated as a conflict.
+  if (/^workspace\.systemDesign\..*\.sessions$/.test(path) && [base, local, remote].every(Array.isArray)
+    && [local, remote].every(list => equal(list.slice(0, base.length), base)))
+    return [...base, ...local.slice(base.length), ...remote.slice(base.length)];
+  // A topic/problem first started on two devices keeps the earliest start date.
+  if (/^workspace\.systemDesign\.(?:topics|problems)\[[a-z0-9-]+\]\.started$/.test(path) && base === null
+    && [local, remote].every(v => typeof v === "string"))
+    return local < remote ? local : remote;
   if (path.startsWith("workspace.companyPrep.") && path.endsWith(".updated")
     && [local, remote].every(v => typeof v === "string" && !Number.isNaN(Date.parse(v))))
     return Date.parse(local) > Date.parse(remote) ? local : remote;
@@ -27,7 +42,8 @@ function merge(base, local, remote, path) {
       .filter(([, v]) => v !== undefined));
   }
   if ((["workspace.problems", "workspace.topics", "workspace.documents"].includes(path)
-    || (path.startsWith("workspace.companyPrep.") && /\.(companies|tasks|questions|interviews|experiences|sources|plan)$/.test(path)))
+    || (path.startsWith("workspace.companyPrep.") && /\.(companies|tasks|questions|interviews|experiences|sources|plan)$/.test(path))
+    || /^workspace\.systemDesign\.(topics|problems|resources|phases|notes|mocks)$/.test(path))
     && [base, local, remote].every(Array.isArray)) {
     const ids = items => items.map(p => p.id);
     const baseIds = ids(base), localIds = ids(local), remoteIds = ids(remote);
@@ -132,7 +148,7 @@ export class SyncEngine {
       const local = validateState(this.read());
       const remote = await this.store.load();
       const withCloudLibrary = { ...local };
-      for (const key of ["documents", "companyPrep"])
+      for (const key of ["documents", "companyPrep", "systemDesign"])
         if (local[key] === undefined && remote?.state[key] !== undefined) withCloudLibrary[key] = remote.state[key];
       if (this.stopped) return;
       if (!equal(local, this.read()) || !this.canSync()) { delay = 1000; return; }
