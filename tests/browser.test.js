@@ -176,6 +176,7 @@ try {
   await page.locator("#import-file").setInputFiles({ name: "good.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture)) });
   await page.getByText("Backup imported. Other devices are unchanged.").waitFor();
   assert.deepEqual(await data(), fixture);
+  await navigate("overview");
   await page.reload();
   await page.getByRole("heading", { name: "Your practice" }).waitFor();
   assert.deepEqual(await data(), fixture);
@@ -216,6 +217,81 @@ try {
   assert.deepEqual(await data(), latest);
   assert(!requests.some(url => key && url.includes(key)));
   assert.deepEqual(errors, []);
+
+  const librarySeed = structuredClone(fixture);
+  for (const id of [1, 238, 128]) {
+    const problem = librarySeed.problems.find(p => p.id === id);
+    problem.status = "REVIEW"; problem.reviewRequired = true; problem.nextReview = null;
+  }
+  librarySeed.problems.find(p => p.id === 33).status = "DONE";
+  librarySeed.documents = [
+    { id: "doc-search", title: "Binary Search guide", topicId: "topic-4", source: "Binary Search.md",
+      links: [{ problemId: 33, heading: "Rotated array" }],
+      markdown: "# Binary Search\n\n## Boundaries\n\nKeep the candidate.\n\n## Rotated array\n\nSearchable reminder.\n\n```cpp\nif (left < right) return mid;\n```\n\n<img src=x onerror=\"window.injected=true\">" },
+    { id: "doc-interview", title: "Interview preparation", topicId: null, source: "Interview Preparation.md",
+      links: [], markdown: "# Interview\n\n## Questions\n\nMy private preparation." },
+    { id: "doc-locked", title: "Palindrome reminder", topicId: "topic-2", source: "Example.md",
+      links: [{ problemId: 125, heading: "Solution" }], markdown: "# Palindrome\n\n## Solution\n\nNEVER_SHOW_SOLUTION" }
+  ];
+  const notesContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await notesContext.addInitScript(seed => {
+    if (!localStorage.getItem("interview-atlas-v1")) localStorage.setItem("interview-atlas-v1", JSON.stringify(seed));
+  }, librarySeed);
+  const notebook = await notesContext.newPage();
+  notebook.on("pageerror", error => errors.push(error.message));
+  await notebook.goto(base);
+  const assertReviewLayout = async () => {
+    for (const row of await notebook.locator(".review-row").all()) {
+      const title = await row.locator(".review-info").boundingBox();
+      const action = await row.locator(".review-action").boundingBox();
+      const control = row.locator(".review-action");
+      assert(title.x + title.width <= action.x + 1, "Title and review button must not overlap");
+      assert(action.x + action.width <= (await notebook.viewportSize()).width, "Review button stays on screen");
+      assert(await control.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Review label is not clipped");
+      assert(await control.evaluate(el => el.clientHeight < 60), "Review button stays on one line");
+    }
+    assert(await notebook.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  };
+  for (const width of [320, 390, 768]) {
+    await notebook.setViewportSize({ width, height: 844 });
+    await notebook.locator('nav [data-view="overview"]').click(); await assertReviewLayout();
+    await notebook.locator('nav [data-view="reviews"]').click(); await assertReviewLayout();
+  }
+  await notebook.locator('nav [data-view="curriculum"]').click();
+  await notebook.locator("#search").fill("33");
+  await notebook.locator('[data-edit="33"]').first().click();
+  await notebook.locator('.linked-notes a').click();
+  await notebook.locator("#note-start").waitFor();
+  assert.equal(new URL(notebook.url()).hash, "#notes/doc-search/section-rotated-array");
+  assert.equal(await notebook.evaluate(() => document.activeElement.id), "section-rotated-array");
+  assert.equal(await notebook.locator("#note-start img, #note-start script").count(), 0);
+  assert.equal(await notebook.evaluate(() => window.injected), undefined);
+  await notebook.reload();
+  await notebook.locator("#section-rotated-array").waitFor();
+  assert.equal(await notebook.evaluate(() => document.activeElement.id), "section-rotated-array");
+  const [markdownDownload] = await Promise.all([
+    notebook.waitForEvent("download"), notebook.getByRole("button", { name: "Download Markdown", exact: true }).click()
+  ]);
+  assert.equal(await readFile(await markdownDownload.path(), "utf8"), librarySeed.documents[0].markdown);
+  await notebook.locator(".note-contents > summary").click();
+  await notebook.locator('.note-contents a[href$="section-boundaries"]').click();
+  await notebook.waitForFunction(() => document.activeElement.id === "section-boundaries");
+  await notebook.getByRole("button", { name: "Back to library", exact: true }).click();
+  await notebook.locator("#notes-search").fill("Searchable reminder");
+  assert.equal(await notebook.locator(".note-card").count(), 1);
+  await notebook.locator("#notes-search").fill("");
+  await notebook.locator('a.note-card[href="#notes/doc-locked"]').click();
+  assert.equal(await notebook.locator("#note-start").count(), 0);
+  assert(!(await notebook.locator("#content").innerText()).includes("NEVER_SHOW_SOLUTION"));
+  await notebook.getByRole("button", { name: "Back to library", exact: true }).click();
+  await notebook.locator('a.note-card[href="#notes/doc-interview"]').click();
+  await notebook.getByText("My private preparation.", { exact: true }).waitFor();
+  assert(await notebook.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await notebook.locator('nav [data-view="data"]').click();
+  notebook.once("dialog", dialog => dialog.accept());
+  await notebook.locator("#import-file").setInputFiles({ name: "legacy.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture)) });
+  await notebook.getByText("Backup imported. Other devices are unchanged.", { exact: true }).waitFor();
+  assert.deepEqual(await notebook.evaluate(() => JSON.parse(localStorage.getItem("interview-atlas-v1")).documents), librarySeed.documents);
 
   // Two isolated browser contexts represent a computer and a phone.
   let cloud = structuredClone(fixture), revision = 1, offline = false, denied = false, writes = 0;
@@ -283,6 +359,10 @@ try {
   // Do not press Sync now: exercise the actual polling interval on the phone.
   await waitNote(phone, "Automatic computer update", 45000);
   assert.equal(cloud.problems[0].notes, "Automatic computer update");
+  cloud.documents = librarySeed.documents;
+  revision++;
+  await phone.evaluate(() => window.dispatchEvent(new Event("online")));
+  await phone.waitForFunction(() => JSON.parse(localStorage.getItem("interview-atlas-v1")).documents?.length === 3);
   await phone.reload();
   await phone.locator("#sync-status").filter({ hasText: /^Synced/ }).waitFor();
   assert.equal(await phone.locator("#sync-form").count(), 0);

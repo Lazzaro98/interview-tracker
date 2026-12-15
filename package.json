@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/model.test.js tests/sync.test.js",
+    "test": "node --test tests/model.test.js tests/sync.test.js tests/notes.test.js",
     "test:browser": "node tests/browser.test.js"
   },
   "devDependencies": {

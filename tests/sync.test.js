@@ -69,6 +69,28 @@ test("new device downloads cloud progress without uploading an empty curriculum"
   });
 });
 
+test("first connection to a legacy workspace adds its library without a false conflict or deleting guides", async () => {
+  const cloud = freshState();
+  cloud.problems[0].status = "DONE";
+  cloud.documents = [{ id: "doc-example", title: "My guide", source: "Guide.md", topicId: null,
+    markdown: "# Guide", links: [] }];
+  await run(fixture(null, cloud), async f => {
+    f.local.problems[0].status = "DONE";
+    await f.engine.sync();
+    assert.equal(f.engine.conflict, null);
+    assert.deepEqual(f.local.documents, cloud.documents);
+    assert.equal(f.saved, 0);
+  });
+  await run(fixture(null, cloud), async f => {
+    f.local.problems[1].notes = "Unsent notes";
+    await f.engine.sync();
+    assert(f.engine.conflict);
+    await f.engine.sync("local");
+    assert.equal(f.remote.state.problems[1].notes, "Unsent notes");
+    assert.deepEqual(f.remote.state.documents, cloud.documents);
+  });
+});
+
 test("uploads local changes, avoids redundant commits, and pulls later edits", async () => {
   await run(fixture(), async f => {
     f.local.problems[0].notes = "Changed";

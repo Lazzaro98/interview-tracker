@@ -17,6 +17,31 @@ curriculum contains 100 LeetCode problems across 14 ordered topics.
 - Dynamic statistics, dated completion charts, and actual study activity.
 - JSON backup/restore and spreadsheet-safe CSV export.
 - Responsive tablet/mobile layout, no external fonts, analytics, or runtime dependencies.
+- A searchable **Study notes** library, grouped by topic, with exact section links
+  from problems, a table of contents, C++ code blocks, tables, and Markdown downloads.
+  Existing personal problem notes appear alongside the full study guides.
+  Guides containing solutions remain locked until their linked problems are attempted.
+
+## Updating the study library
+
+The five original Markdown guides (including interview preparation) are stored
+inside `progress.json` in the **private data repository**, not in the public site.
+Connected devices receive them through normal sync and keep a local offline copy.
+JSON exports include the library; Markdown downloads retain each original document.
+Importing an older backup without a library retains the device's current guides.
+The initial encrypted setup snapshot predates the library; connect sync to get the guides.
+
+From this project's directory, verify or publish the source Markdown files:
+
+```text
+node scripts/publish-notes.mjs --dry-run
+node scripts/publish-notes.mjs
+```
+
+The default source is the parent Interviews folder; `--source` accepts another
+location. The publisher verifies section anchors, reads the latest cloud progress,
+updates only the library, and uses a SHA-checked write. A concurrent update fails
+safely: rerun rather than force-overwriting progress. Personal preparation stays private.
 
 ## Your data
 

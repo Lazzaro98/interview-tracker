@@ -138,6 +138,19 @@ export function validateState(input) {
     && Array.isArray(items) && items.every(x => object(x) && ids.has(x.problemId)
       && ["new", "review"].includes(x.kind) && nonnegative(x.minutes) && x.minutes <= 1440 && typeof x.done === "boolean")), "Invalid daily plans.");
   requireThat(object(s.dailyGoals) && Object.entries(s.dailyGoals).every(([d, m]) => dateOK(d) && nonnegative(m) && m <= 1440), "Invalid daily goals.");
+  if (s.documents !== undefined) {
+    requireThat(Array.isArray(s.documents) && s.documents.length <= 200, "Invalid notes library.");
+    const documentIds = new Set();
+    for (const doc of s.documents) {
+      requireThat(object(doc) && typeof doc.id === "string" && /^doc-[a-z0-9-]+$/.test(doc.id) && !documentIds.has(doc.id), "Invalid document ID.");
+      documentIds.add(doc.id);
+      requireThat(safeText(doc.title) && doc.title.trim() && safeText(doc.source)
+        && typeof doc.markdown === "string" && doc.markdown.length <= 500000, "Invalid document content.");
+      requireThat(doc.topicId === null || topicIds.has(doc.topicId), "Invalid document topic.");
+      requireThat(Array.isArray(doc.links) && doc.links.length <= 100 && doc.links.every(link => object(link)
+        && Number.isSafeInteger(link.problemId) && link.problemId > 0 && safeText(link.heading)), "Invalid document links.");
+    }
+  }
   return s;
 }
 export function csvExport(state) {

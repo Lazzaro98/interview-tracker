@@ -21,7 +21,7 @@ function merge(base, local, remote, path) {
       .map(k => [k, merge(base[k], local[k], remote[k], `${path}.${k}`)])
       .filter(([, v]) => v !== undefined));
   }
-  if (["workspace.problems", "workspace.topics"].includes(path)
+  if (["workspace.problems", "workspace.topics", "workspace.documents"].includes(path)
     && [base, local, remote].every(Array.isArray)) {
     const ids = items => items.map(p => p.id);
     const baseIds = ids(base), localIds = ids(local), remoteIds = ids(remote);
@@ -125,12 +125,14 @@ export class SyncEngine {
     try {
       const local = validateState(this.read());
       const remote = await this.store.load();
+      const withCloudLibrary = local.documents === undefined && remote?.state.documents
+        ? { ...local, documents: remote.state.documents } : local;
       if (this.stopped) return;
       if (!equal(local, this.read()) || !this.canSync()) { delay = 1000; return; }
       let next;
       try {
         if (choice && this.conflict && remote?.sha === this.conflict.sha) {
-          next = choice === "local" ? local : remote.state;
+          next = choice === "local" ? withCloudLibrary : remote.state;
         } else if (choice) {
           throw new Conflict("the cloud copy again since the conflict was shown");
         } else if (!remote) {
@@ -138,7 +140,7 @@ export class SyncEngine {
           next = local;
         } else if (this.base) {
           next = mergeStates(this.base, local, remote.state);
-        } else if (equal(local, freshState()) || equal(local, remote.state)) {
+        } else if (equal(local, freshState()) || equal(withCloudLibrary, remote.state)) {
           next = remote.state;
         } else {
           throw new Conflict("the initial workspace (this device already has progress)");

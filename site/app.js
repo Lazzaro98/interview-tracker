@@ -1,5 +1,6 @@
 import { freshState, problemDefaults } from "./curriculum.js";
 import { GitHubStore, SyncEngine, SYNC_REPO } from "./sync.js";
+import { allNotes, canRead, headings, noteUrl, renderMarkdown, sectionFor } from "./notes.js";
 import { STATUSES, INDEPENDENCE, UNDERSTANDING, completed, attempted, today, addDays,
   minutesFor, statistics, startAttempt, queueReview, recordReview, carryForward, deleteProblem,
   validateState, csvExport } from "./model.js";
@@ -10,6 +11,7 @@ const escape = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<
 const e = escape;
 let state = freshState(), stored = null, storageBlocked = false, brokenStorage = null;
 let view = "overview", selectedDate = today(), editId = null;
+let activeNote = null, pendingSection = null, noteSearch = "";
 let filters = { text: "", topic: "", status: "", difficulty: "", sort: "curriculum" };
 const expanded = new Set();
 let toastTimer;
@@ -117,8 +119,10 @@ function overview() {
     + `<div class="grid metrics overview-metrics">${metric("Completion", `${percent(stats.done, stats.total)}%`, `${stats.done} of ${stats.total} problems`)}
     ${metric("Mastery", `${percent(stats.mastered, stats.total)}%`, `${stats.mastered} mastered`)}
     ${metric("To revisit", due.length, "Ready for another try")}</div>
+    ${topic ? `<section class="card focus-progress"><div class="section-heading"><h2>Current topic</h2><button class="ghost" data-view="curriculum">View curriculum →</button></div>${progress(topic.name, state.problems.filter(p => p.topicId === topic.id && completed(p)).length, state.problems.filter(p => p.topicId === topic.id).length)}</section>` : ""}
     <section class="card"><div class="section-heading"><h2>Up for review</h2><button class="ghost" data-view="reviews">All reviews →</button></div>
-    ${due.length ? due.slice(0, 3).map(p => `<div class="review-row"><button class="ghost" data-edit="${p.id}">${e(p.title)}</button><button data-review="${p.id}">Record review</button></div>`).join("") : `<p class="muted">You're all caught up.</p>`}</section>
+    ${due.length ? due.slice(0, 3).map(p => `<div class="review-row"><div class="review-info"><button class="ghost" data-edit="${p.id}">${e(p.title)}</button><small>${diff(p)} ${p.nextReview ? `Due ${e(p.nextReview)}` : "Ready to revisit"}</small></div><button class="review-action" data-review="${p.id}">Record review</button></div>`).join("") : `<p class="muted">You're all caught up.</p>`}</section>
+    <section class="card notes-shortcut space"><div><h2>Your study notes</h2><p class="muted">Explanations, mistakes, and reminders — together.</p></div><button data-view="notes">Open library →</button></section>
     <details class="disclosure space" id="more-stats"><summary>More stats</summary><div class="disclosure-body">
     <div class="grid metrics">${metric("Independently solved", stats.independent, "Completed with recorded independence")}
     ${metric("Solved with assistance", stats.hints, "Completed with hints or a solution")}
@@ -179,7 +183,48 @@ function reviews() {
   const queue = state.problems.filter(p => p.reviewRequired).sort((a, b) => (a.nextReview || "").localeCompare(b.nextReview || ""));
   return heading("Review queue", "Rebuild the skill without the hint. A failed recall is useful feedback.", `<button data-view="curriculum">Add from curriculum</button>`)
     + `<div class="notice info">Intervals: ${state.settings.intervals.join(" → ")} days. Again resets to the first interval; Hard keeps the stage; Good advances one; Easy advances two. Mastery is never awarded automatically.</div>
-    <section class="card">${queue.length ? queue.map(p => `<div class="review-row"><div><button class="ghost" data-edit="${p.id}">${p.id}. ${e(p.title)}</button><small>${p.nextReview ? `${p.nextReview <= today() ? "Due" : "Scheduled"}: ${p.nextReview}` : "Unscheduled — no historical date was invented"} · ${p.reviews.length} review${p.reviews.length === 1 ? "" : "s"} recorded</small></div><div class="actions">${badge(p.status)}<button class="primary" data-review="${p.id}">Record review</button></div></div>`).join("") : `<div class="empty">Your queue is clear. Add a problem through its detail panel.</div>`}</section>`;
+    <section class="card">${queue.length ? queue.map(p => `<div class="review-row"><div class="review-info"><button class="ghost" data-edit="${p.id}">${p.id}. ${e(p.title)}</button><small>${badge(p.status)} ${p.nextReview ? `${p.nextReview <= today() ? "Due" : "Scheduled"}: ${p.nextReview}` : "Ready to revisit"} · ${p.reviews.length} review${p.reviews.length === 1 ? "" : "s"}</small></div><button class="review-action" data-review="${p.id}">Record review</button></div>`).join("") : `<div class="empty">Your queue is clear. Add a problem through its detail panel.</div>`}</section>`;
+}
+function notesView() {
+  const notes = allNotes(state), doc = notes.find(n => n.id === activeNote);
+  const intro = `<div class="notice info">Markdown reminders are kept with your private synced workspace. ${syncEngine ? "They arrive automatically with sync." : '<button data-view="data">Connect sync</button> to load them on this device.'}</div>`;
+  if (activeNote) {
+    if (!doc) return heading("Study notes", "This note is not available on this device yet.", `<button data-view="notes">Back to library</button>`) + intro;
+    const linked = [...new Set(doc.links.map(link => link.problemId))].map(id => state.problems.find(p => p.id === id)).filter(Boolean);
+    const top = heading(doc.title, state.topics.find(t => t.id === doc.topicId)?.name || "Interview preparation",
+      `<button data-view="notes">Back to library</button><button data-action="download-note">Download Markdown</button>`);
+    if (!canRead(doc, state)) return top + `<div class="notice">These notes contain solutions. Start the linked problems before opening them.</div><div class="actions">${linked.filter(p => !attempted(p)).map(p => `<button data-edit="${p.id}">${e(p.title)}</button>`).join("")}</div>`;
+    const contents = headings(doc.markdown).filter(h => h.level === 2);
+    return top + `<div class="actions note-problems">${linked.map(p => `<button data-edit="${p.id}">${p.id}. ${e(p.title)}</button>`).join("")}</div>
+    ${contents.length ? `<details class="disclosure note-contents"><summary>On this page · ${contents.length} sections</summary><nav aria-label="Note contents">${contents.map(h => `<a href="${e(noteUrl(doc.id, h.id))}">${e(h.text)}</a>`).join("")}</nav></details>` : ""}
+    <article class="card note-body" id="note-start" tabindex="-1">${renderMarkdown(doc.markdown, doc.id, { skipTitle: true })}</article>
+    <p class="fine space">Source: ${e(doc.source)}. References to local C++ files remain in your Interviews folder.</p>`;
+  }
+  const query = noteSearch.trim().toLowerCase();
+  const filtered = notes.filter(n => `${n.title} ${canRead(n, state) ? n.markdown : ""}`.toLowerCase().includes(query));
+  const groups = [...state.topics.map(t => ({ id: t.id, name: t.name })), { id: null, name: "Interview preparation" }];
+  return heading("Study notes", "Everything you've learned, organized by topic.")
+    + `<label class="notes-search">Search notes<input id="notes-search" value="${e(noteSearch)}" placeholder="Problem, concept, or a mistake to revisit"></label>`
+    + (!(state.documents || []).length ? intro : "")
+    + groups.map(group => {
+      const docs = filtered.filter(n => n.topicId === group.id);
+      return docs.length ? `<section class="notes-group"><h2>${e(group.name)}</h2><div class="grid note-cards">${docs.map(n => `<a class="card note-card" href="${e(noteUrl(n.id))}"><span class="badge">${n.id.startsWith("problem-") ? "Quick notes" : "Study guide"}</span><h3>${e(n.title)}</h3><small>${canRead(n, state) ? `${headings(n.markdown).filter(h => h.level === 2).length} sections · ${n.links.length} linked problems` : "Unlock by starting the linked problems"}</small><span class="note-open">Read notes →</span></a>`).join("")}</div></section>` : "";
+    }).join("") + (!filtered.length ? `<div class="empty">${notes.length ? "No matching notes." : "Your reminders will appear here after sync. Quick notes from attempted problems appear here too."}</div>` : "");
+}
+function navigate(nextView, docId = null, section = "") {
+  view = nextView; activeNote = docId; pendingSection = section || (docId ? "note-start" : null);
+  history.pushState(null, "", docId ? noteUrl(docId, section) : `#${nextView}`);
+  render();
+  if (!docId) window.scrollTo({ top: 0 });
+}
+function readRoute() {
+  const parts = location.hash.slice(1).split("/");
+  if (["overview", "curriculum", "reviews", "planner", "data", "notes"].includes(parts[0])) {
+    view = parts[0];
+    try { activeNote = view === "notes" && parts[1] ? decodeURIComponent(parts[1]) : null;
+      pendingSection = activeNote ? decodeURIComponent(parts[2] || "note-start") : null;
+    } catch { activeNote = null; pendingSection = null; }
+  } else { view = "overview"; activeNote = null; pendingSection = null; }
 }
 function planner() {
   const plan = state.plans[selectedDate] || [], goal = state.dailyGoals[selectedDate] ?? state.settings.dailyMinutes;
@@ -236,10 +281,15 @@ function render() {
   });
   $("#review-count").textContent = state.problems.filter(p => p.reviewRequired).length || "";
   $("#content").innerHTML = (storageBlocked ? `<div class="notice storage-warning">Stored data could not be loaded safely. It has NOT been overwritten. Use Data & settings to export/recover or import a valid backup.</div>` : "")
-    + ({ overview, curriculum, reviews, planner, data: dataView }[view])();
+    + ({ overview, curriculum, reviews, planner, data: dataView, notes: notesView }[view])();
   document.querySelectorAll("details[data-topic]").forEach(d => d.addEventListener("toggle", () => {
     if (d.open) expanded.add(d.dataset.topic); else expanded.delete(d.dataset.topic);
   }));
+  if (view === "notes" && pendingSection && $("#note-start")) {
+    const target = document.getElementById(pendingSection) || $("#note-start");
+    pendingSection = null;
+    target.scrollIntoView({ block: "start" }); target.focus({ preventScroll: true });
+  }
 }
 function openDialog(title, body, className = "") {
   $("#editor").className = className;
@@ -250,6 +300,7 @@ function editProblem(id = null) {
   editId = id;
   const p = id ? state.problems.find(p => p.id === id) : problemDefaults(1, "", "E", state.topics[0].id);
   const reveal = !id || attempted(p);
+  const linkedDocs = reveal ? (state.documents || []).filter(doc => doc.links.some(link => link.problemId === id)) : [];
   const identityFields = `${field("LeetCode ID", "id", id || "", "number", `min="1" required ${id ? "readonly" : ""}`)}
     ${field("Problem name", "title", p.title, "text", "required")}
     ${field("Direct LeetCode link", "url", p.url, "url", "required")}
@@ -257,6 +308,7 @@ function editProblem(id = null) {
     ${select("Difficulty", "difficulty", choices(["E", "M", "H"], p.difficulty))}`;
   openDialog(id ? `${p.id}. ${p.title}` : "Add a problem", `
     ${id ? `<div class="problem-meta">${diff(p)}<a href="${e(p.url)}" target="_blank" rel="noopener noreferrer">Open on LeetCode ↗</a></div>` : ""}
+    ${linkedDocs.length ? `<div class="linked-notes">${linkedDocs.map(doc => `<a href="${e(noteUrl(doc.id, sectionFor(doc, id)))}">Study notes · ${e(doc.title)} →</a>`).join("")}</div>` : ""}
     <form id="problem-form" class="space"><div class="grid">
     ${!id ? `<div class="form-grid">${identityFields}</div>` : ""}
     ${select("Status", "status", choices(STATUSES, p.status))}
@@ -321,11 +373,20 @@ function topicDialog(id) {
     <button class="primary">Save topic</button></form>`);
 }
 document.addEventListener("click", async event => {
-  if (event.target.closest(".brand")) { event.preventDefault(); view = "overview"; render(); return; }
+  const noteLink = event.target.closest('a[href^="#notes/"]');
+  if (noteLink) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if ($("#editor").open) {
+      if ($("#problem-form")?.dataset.dirty === "true" && !confirm("Leave this problem without saving your edits?")) { event.preventDefault(); return; }
+      $("#editor").close();
+    }
+    return;
+  }
+  if (event.target.closest(".brand")) { event.preventDefault(); navigate("overview"); return; }
   const button = event.target.closest("button");
   if (!button) return;
   const d = button.dataset;
-  if (d.view) { view = d.view; render(); return; }
+  if (d.view) { navigate(d.view); return; }
   if (d.edit) return editProblem(Number(d.edit));
   if (d.review) return reviewDialog(Number(d.review));
   if (d.log) return logDialog(Number(d.log));
@@ -356,6 +417,11 @@ document.addEventListener("click", async event => {
     return;
   }
   if (d.action === "close") $("#editor").close();
+  if (d.action === "download-note") {
+    const doc = allNotes(state).find(n => n.id === activeNote);
+    if (doc && canRead(doc, state)) download(`${doc.id}.md`, doc.markdown, "text/markdown;charset=utf-8");
+    return;
+  }
   if (d.action === "sync-now") { syncEngine?.sync(); return; }
   if (d.action === "sync-disconnect") {
     syncEngine?.stop(); syncEngine = null;
@@ -385,11 +451,18 @@ document.addEventListener("click", async event => {
 });
 document.addEventListener("change", event => {
   const el = event.target;
+  if (el.closest("#problem-form")) $("#problem-form").dataset.dirty = "true";
   if (el.dataset.filter) { filters[el.dataset.filter] = el.value; render(); }
   if (el.id === "plan-date" && el.value) { selectedDate = el.value; render(); }
   if (el.dataset.planDone !== undefined) mutate(s => { s.plans[selectedDate][Number(el.dataset.planDone)].done = el.checked; });
 });
 document.addEventListener("input", event => {
+  if (event.target.closest("#problem-form")) $("#problem-form").dataset.dirty = "true";
+  if (event.target.id === "notes-search") {
+    noteSearch = event.target.value;
+    const position = event.target.selectionStart;
+    render(); $("#notes-search").focus(); $("#notes-search").setSelectionRange(position, position); return;
+  }
   if (event.target.id !== "search") return;
   filters.text = event.target.value;
   const position = event.target.selectionStart;
@@ -466,6 +539,7 @@ $("#import-file").addEventListener("change", async event => {
   try {
     if (file.size > 10 * 1024 * 1024) throw new Error("Choose a JSON file smaller than 10 MB.");
     const candidate = validateState(JSON.parse(await file.text()));
+    if (candidate.documents === undefined && state.documents) candidate.documents = structuredClone(state.documents);
     if (!confirm(`Replace this browser's workspace with ${candidate.problems.length} problems from this backup?${syncEngine ? " This change will also sync to connected devices." : ""}`)) return;
     persist(candidate, true); render(); toast(syncEngine ? "Backup imported. Sync scheduled." : "Backup imported. Other devices are unchanged.");
   } catch (error) { toast(`Import failed: ${error.message}`); }
@@ -503,13 +577,15 @@ async function initialize() {
   }
   const next = statistics(state).next;
   if (next) expanded.add(next.topicId);
-  render();
+  readRoute();
   try {
     const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
     if (token) startSync(token);
   } catch { reportSync("Sync storage unavailable", "error"); }
+  render();
 }
 window.addEventListener("online", () => syncEngine?.schedule(0));
+window.addEventListener("hashchange", () => { readRoute(); render(); });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") syncEngine?.schedule(0);
 });
