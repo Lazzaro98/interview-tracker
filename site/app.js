@@ -1,0 +1,401 @@
+import { freshState, problemDefaults } from "./curriculum.js";
+import { STATUSES, INDEPENDENCE, UNDERSTANDING, completed, attempted, today, addDays,
+  minutesFor, statistics, startAttempt, queueReview, recordReview, carryForward, deleteProblem,
+  validateState, csvExport } from "./model.js";
+
+const KEY = "interview-atlas-v1";
+const $ = s => document.querySelector(s);
+const escape = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const e = escape;
+let state = freshState(), stored = null, storageBlocked = false, brokenStorage = null;
+let view = "overview", selectedDate = today(), editId = null;
+let filters = { text: "", topic: "", status: "", difficulty: "", sort: "curriculum" };
+const expanded = new Set();
+let toastTimer;
+function toast(message) {
+  $("#toast").textContent = message; $("#toast").classList.add("visible");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("#toast").classList.remove("visible"), 5500);
+}
+function persist(next, force = false) {
+  const valid = validateState(next);
+  if (storageBlocked && !force) throw new Error("Storage is unavailable or damaged. Export your data, then use Import to recover.");
+  if (!force && localStorage.getItem(KEY) !== stored) throw new Error("Another tab changed this workspace. Reload before saving.");
+  const serialized = JSON.stringify(valid);
+  localStorage.setItem(KEY, serialized);
+  stored = serialized; state = valid; storageBlocked = false; brokenStorage = null;
+  $("#save-state").textContent = "Saved on this device · " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+function mutate(fn) {
+  try { const copy = structuredClone(state); fn(copy); persist(copy); render(); return true; }
+  catch (error) { toast(error.message); return false; }
+}
+function download(name, data, type) {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement("a"); a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const option = (value, selected, label = value) => `<option value="${e(value)}"${value === selected ? " selected" : ""}>${e(label)}</option>`;
+const choices = (items, value, unknown = false) => (unknown ? option("", value ?? "", "Not recorded") : "") + items.map(x => option(x, value)).join("");
+const topicOptions = value => state.topics.map(t => option(t.id, value, t.name)).join("");
+const badge = (s, cls = s.toLowerCase().replaceAll(" ", "-")) => `<span class="badge ${e(cls)}">${e(s)}</span>`;
+const diff = p => badge({ E: "Easy", M: "Medium", H: "Hard" }[p.difficulty]);
+const percent = (n, d) => d ? Math.round(n / d * 100) : 0;
+const fmtMinutes = n => n >= 60 ? `${Math.floor(n / 60)}h ${n % 60}m` : `${n}m`;
+const field = (label, name, value = "", type = "text", extra = "") => `<label>${e(label)}<input name="${name}" type="${type}" value="${e(value)}" ${extra}></label>`;
+const select = (label, name, options) => `<label>${e(label)}<select name="${name}">${options}</select></label>`;
+const textArea = (label, name, value) => `<label class="wide">${e(label)}<textarea name="${name}">${e(value)}</textarea></label>`;
+function heading(title, description, actions = "") {
+  return `<div class="heading"><div><p class="eyebrow">TECHNICAL INTERVIEW PREPARATION</p><h1>${e(title)}</h1><p>${e(description)}</p></div><div class="actions">${actions}</div></div>`;
+}
+function progress(label, value, total, note = "") {
+  return `<div class="progress-row"><header><span>${e(label)}</span><span>${value}/${total} · ${percent(value, total)}%</span></header><progress aria-label="${e(label)} completion" value="${value}" max="${total || 1}"></progress>${note ? `<small>${e(note)}</small>` : ""}</div>`;
+}
+function chart() {
+  const start = addDays(today(), -27);
+  const dates = Array.from({ length: 28 }, (_, i) => addDays(start, i));
+  const counts = dates.map(d => state.problems.filter(p => completed(p) && p.completed && p.completed <= d).length);
+  const max = Math.max(1, ...counts);
+  const points = counts.map((c, i) => `${30 + i * 480 / 27},${130 - c / max * 100}`).join(" ");
+  return `<svg class="chart" viewBox="0 0 540 160" role="img" aria-label="Cumulative completions with recorded dates over the last 28 days">
+    <path class="axis" d="M30 20V130H520" fill="none"/><polyline class="line" points="${points}"/>
+    <text x="6" y="30">${max}</text><text x="13" y="132">0</text><text x="30" y="153">${start}</text><text x="440" y="153">${today()}</text></svg>`;
+}
+function activityChart(activity) {
+  const dates = Array.from({ length: 14 }, (_, i) => addDays(today(), i - 13));
+  const max = Math.max(1, ...dates.map(d => activity[d] || 0));
+  return `<svg class="chart" viewBox="0 0 540 150" role="img" aria-label="Daily logged study minutes during the last 14 days">${dates.map((d, i) => {
+    const min = activity[d] || 0, h = Math.max(2, min / max * 100);
+    return `<g><title>${d}: ${min} minutes</title><rect x="${10 + i * 38}" y="${115 - h}" width="25" height="${h}" rx="3" fill="${min ? "#78ddbc" : "#253345"}"/><text x="${10 + i * 38}" y="135">${d.slice(8)}</text></g>`;
+  }).join("")}</svg>`;
+}
+function overview() {
+  const stats = statistics(state);
+  const metric = (label, value, note) => `<div class="metric"><div class="label">${label}</div><div class="value">${value}</div><small>${note}</small></div>`;
+  const topic = state.topics.find(t => t.id === stats.next?.topicId);
+  return heading("Your next chapter.", "A clear path from solving problems to understanding them.", `<button data-action="export">Export backup</button><button class="primary" data-view="planner">Plan today</button>`)
+    + `<div class="hero"><div><span class="eyebrow">CURRENT FOCUS · ${e(topic?.name || "Curriculum complete")}</span><h2>${stats.next ? `${stats.next.id}. ${e(stats.next.title)}` : "Keep your understanding fresh."}</h2><p>${stats.next?.status === "IN PROGRESS" ? "Continue the problem you already started." : "Follow the curriculum, then make time for review."}</p></div>${stats.next ? `<button class="primary" data-edit="${stats.next.id}">Open next problem →</button>` : `<button data-view="reviews">Open reviews</button>`}</div>`
+    + `<div class="grid metrics">${metric("Completion", `${percent(stats.done, stats.total)}%`, `${stats.done} of ${stats.total} problems · DONE + REVIEW`)}
+    ${metric("Mastery", `${percent(stats.mastered, stats.total)}%`, `${stats.mastered} mastered · separate from completion`)}
+    ${metric("Independently solved", stats.independent, "Completed with recorded independence")}
+    ${metric("Solved with assistance", stats.hints, "Completed with hints or a solution")}
+    ${metric("Reviews due", stats.due, `${stats.unscheduled} additional reviews need a date`)}
+    ${metric("Study streak", `${stats.streak} day${stats.streak === 1 ? "" : "s"}`, "Based only on dated study sessions")}
+    ${metric("Total study time", fmtMinutes(stats.totalMinutes), "Logged sessions + recorded earlier time")}
+    ${metric("Daily goal", `${state.dailyGoals[today()] ?? state.settings.dailyMinutes} min`, `${stats.activity[today()] || 0} minutes logged today`)}</div>`
+    + `<div class="grid two-col"><section class="card"><h2>Progress over time</h2>${chart()}<p class="fine">${stats.undatedCompleted} completed problems have no recorded completion date and are not placed on this timeline.</p></section>
+    <section class="card"><h2>By difficulty</h2>${["E", "M", "H"].map(d => {
+      const items = state.problems.filter(p => p.difficulty === d);
+      return progress({ E: "Easy", M: "Medium", H: "Hard" }[d], items.filter(completed).length, items.length,
+        `${items.filter(p => p.understanding === "Mastered").length} mastered`);
+    }).join("")}</section></div>
+    <div class="grid two-col space"><section class="card"><h2>Your curriculum</h2>${state.topics.map(t => {
+      const items = state.problems.filter(p => p.topicId === t.id);
+      return progress(t.name, items.filter(completed).length, items.length);
+    }).join("")}</section><section class="card"><h2>Daily activity</h2><p class="muted">Actual study minutes, not estimated effort.</p>${activityChart(stats.activity)}
+    <h3>Completed ≠ mastered</h3><p class="muted">Mastery means solving independently, explaining the algorithm, analyzing complexity, and answering follow-up questions.</p>
+    <div class="notice info">Unknown historical dates, time, attempts, and assistance levels stay blank. A solution file is not proof of mastery.</div>
+    <button data-view="reviews">Make room for review →</button></section></div>`;
+}
+function filteredProblems() {
+  let items = state.problems.filter(p => (!filters.text || `${p.id} ${p.title}`.toLowerCase().includes(filters.text.toLowerCase()))
+    && (!filters.topic || p.topicId === filters.topic) && (!filters.status || p.status === filters.status)
+    && (!filters.difficulty || p.difficulty === filters.difficulty));
+  const sorters = {
+    title: (a, b) => a.title.localeCompare(b.title),
+    difficulty: (a, b) => ["E", "M", "H"].indexOf(a.difficulty) - ["E", "M", "H"].indexOf(b.difficulty),
+    status: (a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status),
+    priority: (a, b) => ["High", "Medium", "Low", null].indexOf(a.priority) - ["High", "Medium", "Low", null].indexOf(b.priority)
+  };
+  if (sorters[filters.sort]) items.sort(sorters[filters.sort]);
+  return items;
+}
+function curriculum() {
+  const items = filteredProblems();
+  return heading("Curriculum", `${items.length} matching problems · follow the order or build your own path.`, `<button class="primary" data-action="add-problem">+ Add problem</button>`)
+    + `<div class="filters"><label>Search<input id="search" value="${e(filters.text)}" placeholder="Problem name or LeetCode ID"></label>
+    <label>Topic<select data-filter="topic">${option("", filters.topic, "All topics")}${topicOptions(filters.topic)}</select></label>
+    <label>Status<select data-filter="status">${option("", filters.status, "All statuses")}${choices(STATUSES, filters.status)}</select></label>
+    <label>Difficulty<select data-filter="difficulty">${option("", filters.difficulty, "All levels")}${["E", "M", "H"].map(x => option(x, filters.difficulty, { E: "Easy", M: "Medium", H: "Hard" }[x])).join("")}</select></label>
+    <label>Sort within topic<select data-filter="sort">${["curriculum", "title", "difficulty", "status", "priority"].map(x => option(x, filters.sort, x[0].toUpperCase() + x.slice(1))).join("")}</select></label></div>`
+    + state.topics.map((t, index) => {
+      const rows = items.filter(p => p.topicId === t.id);
+      if (!rows.length) return "";
+      const all = state.problems.filter(p => p.topicId === t.id), done = all.filter(completed).length;
+      const open = expanded.has(t.id) || !!filters.text;
+      return `<details class="topic" data-topic="${t.id}"${open ? " open" : ""}><summary><span class="muted">${String(index + 1).padStart(2, "0")}</span><span class="topic-name"><strong>${e(t.name)}</strong><small>${done}/${all.length} complete · ${t.days === null ? "Review phase / no duration recorded" : `${t.days} estimated day${t.days === 1 ? "" : "s"}`} ${t.start ? `· starts ${t.start}` : ""}</small></span><progress aria-label="${e(t.name)} completion" max="${all.length || 1}" value="${done}"></progress></summary>
+      <div class="topic-body"><div class="topic-controls"><small>${e(t.note || "Estimates are flexible, not deadlines.")}</small><div class="actions"><button data-topic-edit="${t.id}">Schedule & notes</button><button aria-label="Move ${e(t.name)} up" data-move-topic="${t.id}" data-direction="-1"${index === 0 ? " disabled" : ""}>↑</button><button aria-label="Move ${e(t.name)} down" data-move-topic="${t.id}" data-direction="1"${index === state.topics.length - 1 ? " disabled" : ""}>↓</button></div></div>
+      ${t.theory.length ? `<details class="topic-theory"><summary>Theory to revisit before this topic</summary><ul>${t.theory.map(x => `<li>${e(x)}</li>`).join("")}</ul></details>` : ""}
+      <div class="table-scroll"><table><thead><tr><th>Problem</th><th>Difficulty</th><th>Status</th><th>Independence</th><th>Understanding</th><th>Time</th><th>Review</th></tr></thead><tbody>${rows.map(p => `<tr><td class="name"><button data-edit="${p.id}">${p.id}. ${e(p.title)}</button>${p.group ? `<small>${e(p.group)}</small>` : ""}</td><td>${diff(p)}</td><td>${badge(p.status)}</td><td>${e(p.independence ?? (p.assistanceKnown ? "Assisted · level not recorded" : "Not recorded"))}</td><td>${e(p.understanding ?? "Not recorded")}</td><td>${minutesFor(state, p.id) ? fmtMinutes(minutesFor(state, p.id)) : "—"}</td><td>${p.reviewRequired ? e(p.nextReview || "Needs date") : "—"}</td></tr>`).join("")}</tbody></table></div></div></details>`;
+    }).join("") + (!items.length ? `<div class="empty">No problems match these filters.</div>` : "");
+}
+function reviews() {
+  const queue = state.problems.filter(p => p.reviewRequired).sort((a, b) => (a.nextReview || "").localeCompare(b.nextReview || ""));
+  return heading("Review queue", "Rebuild the skill without the hint. A failed recall is useful feedback.", `<button data-view="curriculum">Add from curriculum</button>`)
+    + `<div class="notice info">Intervals: ${state.settings.intervals.join(" → ")} days. Again resets to the first interval; Hard keeps the stage; Good advances one; Easy advances two. Mastery is never awarded automatically.</div>
+    <section class="card">${queue.length ? queue.map(p => `<div class="review-row"><div><button class="ghost" data-edit="${p.id}">${p.id}. ${e(p.title)}</button><small>${p.nextReview ? `${p.nextReview <= today() ? "Due" : "Scheduled"}: ${p.nextReview}` : "Unscheduled — no historical date was invented"} · ${p.reviews.length} review${p.reviews.length === 1 ? "" : "s"} recorded</small></div><div class="actions">${badge(p.status)}<button class="primary" data-review="${p.id}">Record review</button></div></div>`).join("") : `<div class="empty">Your queue is clear. Add a problem through its detail panel.</div>`}</section>`;
+}
+function planner() {
+  const plan = state.plans[selectedDate] || [], goal = state.dailyGoals[selectedDate] ?? state.settings.dailyMinutes;
+  const planned = plan.reduce((a, p) => a + p.minutes, 0);
+  const actual = state.sessions.filter(s => s.date === selectedDate).reduce((a, s) => a + s.minutes, 0);
+  return heading("Daily planner", "Balance new problems with spaced repetition. Estimates can move.")
+    + `<div class="plan-controls"><label>Study date<input id="plan-date" type="date" value="${selectedDate}"></label><label>Daily goal (minutes)<input id="day-goal" type="number" min="0" max="1440" value="${goal}"></label><button data-action="save-goal">Save goal</button><button data-action="carry">Move unfinished to next day</button></div>
+    <div class="grid metrics">${[["Planned", `${planned} min`], ["Logged", `${actual} min`], ["Budget", `${goal} min`], ["Remaining budget", `${Math.max(0, goal - planned)} min`]].map(([k, v]) => `<div class="metric"><div class="label">${k}</div><div class="value">${v}</div></div>`).join("")}</div>
+    ${planned > goal ? `<div class="notice">Your plan is ${planned - goal} minutes over budget. Reduce the scope or move an item; the schedule is not a deadline.</div>` : ""}
+    <section class="card"><h2>Add to the day</h2><form id="plan-form" class="inline-form">
+    <label>Problem<select name="problemId">${state.problems.map(p => option(String(p.id), "", `${p.id}. ${p.title}`)).join("")}</select></label>
+    ${select("Session type", "kind", option("new", "new", "New / continue") + option("review", "", "Review"))}
+    ${field("Planned minutes", "minutes", 30, "number", 'min="0" max="1440" required')}
+    <button class="primary">Add to plan</button></form></section>
+    <section class="card space"><h2>Your sessions</h2>${plan.length ? plan.map((item, index) => {
+      const p = state.problems.find(p => p.id === item.problemId);
+      return `<div class="plan-row"><input aria-label="Session finished: ${e(p.title)}" type="checkbox" data-plan-done="${index}"${item.done ? " checked" : ""}><div><button class="ghost" data-edit="${p.id}">${e(p.title)}</button><small>${item.kind === "review" ? "Review" : "New / continue"} · ${item.minutes} planned minutes</small></div><div class="actions"><button data-log="${p.id}">Log time</button>${item.kind === "review" ? `<button data-review="${p.id}">Review</button>` : ""}<button class="danger" data-plan-remove="${index}" aria-label="Remove ${e(p.title)} from plan">×</button></div></div>`;
+    }).join("") : `<div class="empty">No sessions planned. Try one new problem and one short review.</div>`}<p class="fine space">Checking a session finishes the plan item, not the problem. Update problem status separately.</p></section>
+    <section class="card space"><h2>Logged time</h2>${state.sessions.map((s, index) => ({ s, index })).filter(({ s }) => s.date === selectedDate).map(({ s, index }) => `<div class="plan-row"><div>${e(state.problems.find(p => p.id === s.problemId)?.title)}<small> · ${s.minutes} minutes</small></div><button class="danger" data-session-remove="${index}">Remove log</button></div>`).join("") || `<p class="muted">No time logged on this date.</p>`}</section>`;
+}
+function dataView() {
+  return heading("Your data, your workspace.", "Local-first storage. No account, tracking scripts, or background uploads.")
+    + `<div class="grid two-col"><section class="card"><h2>Backup & transfer</h2><p class="muted">Changes persist in this browser, not across devices. Export JSON after a study session and import it on your iPad or another computer. Clearing browser data removes this device's copy.</p>
+    <div class="actions"><button class="primary" data-action="export">Export JSON</button><button data-action="import">Import JSON</button><button data-action="csv">Export CSV</button></div>
+    <p class="fine space">JSON is the full, restorable backup, including review history and daily plans. CSV is a spreadsheet report, not a backup. Import replaces this browser's current workspace after confirmation.</p>
+    ${brokenStorage ? `<button class="danger" data-action="recover">Download damaged stored data</button>` : ""}
+    <div class="notice info space">The public application contains a generic curriculum only. A personal setup link decrypts your initial progress in your browser. Keep that link private. It is an initial snapshot, not cross-device sync.</div></section>
+    <section class="card"><h2>Study settings</h2><form id="settings-form" class="grid">
+    ${field("Default daily budget (minutes)", "dailyMinutes", state.settings.dailyMinutes, "number", 'min="0" max="1440" required')}
+    ${field("Review intervals (days, comma-separated)", "intervals", state.settings.intervals.join(", "), "text", "required")}
+    <small>Increasing positive whole days. Changes affect future reviews, not existing scheduled dates.</small><button class="primary">Save settings</button></form></section></div>
+    <section class="card space help"><h2>What the numbers mean</h2><ul class="list"><li>Completion includes DONE and REVIEW. Mastery additionally requires all four mastery checks.</li><li>Independence is recorded separately from understanding. Unspecified assistance levels remain “Not recorded”.</li><li>Streaks and daily activity use dated time logs. Unknown historical time is never assigned to a made-up day.</li><li>Patterns and personal solution notes are hidden until a problem has been started. Problem titles and theory prerequisites remain visible.</li><li>Review Required is independent of completion. A successful review keeps the next repetition scheduled.</li></ul></section>`;
+}
+function render() {
+  document.querySelectorAll("[data-view]").forEach(b => {
+    b.classList.toggle("active", b.dataset.view === view);
+    if (b.closest("nav")) b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false");
+  });
+  $("#review-count").textContent = state.problems.filter(p => p.reviewRequired).length || "";
+  $("#content").innerHTML = (storageBlocked ? `<div class="notice storage-warning">Stored data could not be loaded safely. It has NOT been overwritten. Use Data & settings to export/recover or import a valid backup.</div>` : "")
+    + ({ overview, curriculum, reviews, planner, data: dataView }[view])();
+  document.querySelectorAll("details[data-topic]").forEach(d => d.addEventListener("toggle", () => {
+    if (d.open) expanded.add(d.dataset.topic); else expanded.delete(d.dataset.topic);
+  }));
+}
+function openDialog(title, body) {
+  $("#editor").innerHTML = `<div class="dialog-header"><h2 id="dialog-title">${e(title)}</h2><button data-action="close" aria-label="Close dialog">×</button></div>${body}`;
+  if (!$("#editor").open) $("#editor").showModal();
+}
+function editProblem(id = null) {
+  editId = id;
+  const p = id ? state.problems.find(p => p.id === id) : problemDefaults(1, "", "E", state.topics[0].id);
+  const reveal = !id || attempted(p);
+  openDialog(id ? `${p.id}. ${p.title}` : "Add a problem", `
+    ${id ? `<div class="actions">${badge(p.status)}${diff(p)}<a href="${e(p.url)}" target="_blank" rel="noopener noreferrer">Open on LeetCode ↗</a><button data-start="${p.id}">Start an attempt</button><button data-log="${p.id}">Log time</button><button data-review="${p.id}">Record review</button></div>` : ""}
+    <form id="problem-form" class="space"><div class="form-grid">
+    ${field("LeetCode ID", "id", id || "", "number", `min="1" required ${id ? "readonly" : ""}`)}
+    ${field("Problem name", "title", p.title, "text", "required")}
+    ${field("Direct LeetCode link", "url", p.url, "url", "required")}
+    ${select("Topic", "topicId", topicOptions(p.topicId))}
+    ${select("Difficulty", "difficulty", choices(["E", "M", "H"], p.difficulty))}
+    ${select("Priority", "priority", choices(["High", "Medium", "Low"], p.priority, true))}
+    ${select("Status", "status", choices(STATUSES, p.status))}
+    ${select("Independence", "independence", choices(INDEPENDENCE, p.independence, true))}
+    ${select("Understanding", "understanding", choices(UNDERSTANDING, p.understanding, true))}
+    ${field("Attempts (unknown = blank)", "attempts", p.attempts ?? "", "number", 'min="0"')}
+    ${field("Date started", "started", p.started || "", "date", `max="${today()}"`)}
+    ${field("Date completed", "completed", p.completed || "", "date", `max="${today()}"`)}
+    ${field("Earlier unlogged time (minutes)", "historicalMinutes", p.historicalMinutes ?? "", "number", 'min="0"')}
+    <div><label>Total recorded time</label><p>${id ? fmtMinutes(minutesFor(state, id)) : "0m"}</p><small>Earlier time + dated session logs. Leave unknown history blank.</small></div>
+    ${reveal ? field("Algorithm pattern", "pattern", p.pattern) + field("Time complexity", "timeComplexity", p.timeComplexity)
+      + field("Space complexity", "spaceComplexity", p.spaceComplexity)
+      + textArea("Personal notes", "notes", p.notes) + textArea("Mistakes to revisit", "mistakes", p.mistakes)
+      : `<div class="notice info wide">Patterns, complexity notes, and solution notes unlock after you start an attempt. No hints before you try.</div>`}
+    <label class="check wide"><input type="checkbox" name="assistanceKnown"${p.assistanceKnown ? " checked" : ""}> Assistance was used (even if its level was not recorded)</label>
+    <label class="check"><input type="checkbox" name="reviewRequired"${p.reviewRequired ? " checked" : ""}> Review required</label>
+    ${field("Next review date", "nextReview", p.nextReview || "", "date")}
+    <div class="wide subsection"><h3>Mastery checks</h3><p class="fine">All four must be true to select Mastered. Completion alone is not enough.</p>
+    ${["I can solve it independently", "I can explain why the algorithm works", "I can analyze time and space complexity", "I can answer follow-up questions"].map((text, i) => `<label class="check"><input type="checkbox" name="mastery-${i}"${p.masteryChecks[i] ? " checked" : ""}>${text}</label>`).join("")}</div>
+    </div><div class="dialog-footer">${id ? `<button class="danger" type="button" data-delete="${id}">Delete problem</button><button type="button" data-queue="${id}">Add to review queue</button>` : ""}<button class="primary">Save problem</button></div></form>
+    ${id ? `<div class="subsection"><h3>Review history</h3>${p.reviews.length ? `<div class="table-scroll"><table><thead><tr><th>Date</th><th>Outcome</th><th>Next review</th><th>Notes</th></tr></thead><tbody>${p.reviews.map(r => `<tr><td>${r.date}</td><td>${e(r.result)}</td><td>${r.nextReview}</td><td>${e(r.note)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No reviews recorded. No historical dates have been guessed.</p>`}</div>` : ""}`);
+}
+function reviewDialog(id) {
+  editId = id;
+  const p = state.problems.find(p => p.id === id);
+  openDialog(`Review · ${p.title}`, `<form id="review-form" class="grid">
+    ${field("Review date", "date", selectedDate && view === "planner" ? selectedDate : today(), "date", `required max="${today()}"`)}
+    ${select("How did independent recall go?", "result", option("again", "", "Again — needed the solution / could not solve")
+      + option("hard", "", "Hard — needed hints") + option("good", "good", "Good — solved independently") + option("easy", "", "Easy — fluent independent recall"))}
+    ${textArea("What should you remember next time?", "note", "")}
+    ${field("Study minutes (optional)", "minutes", "", "number", 'min="1" max="1440"')}
+    <p class="fine">This records a review attempt, not a mastery claim. Independence and mastery assessments remain yours to update.</p>
+    <button class="primary">Save review</button></form>`);
+}
+function logDialog(id) {
+  editId = id;
+  openDialog("Log focused study time", `<form id="log-form" class="grid">
+    ${field("Date", "date", view === "planner" ? selectedDate : today(), "date", `required max="${today()}"`)}
+    ${field("Minutes", "minutes", "", "number", 'min="1" max="1440" required')}
+    <button class="primary">Save time</button></form>`);
+}
+function topicDialog(id) {
+  const t = state.topics.find(t => t.id === id);
+  openDialog(t.name, `<form id="topic-form" data-id="${id}" class="grid">
+    ${field("Planned start", "start", t.start || "", "date")}
+    ${field("Estimated study days", "days", t.days ?? "", "number", 'min="0"')}
+    ${textArea("Topic notes", "note", t.note)}
+    <small>Estimates do not force deadlines or change completion dates.</small>
+    <button class="primary">Save topic</button></form>`);
+}
+document.addEventListener("click", async event => {
+  if (event.target.closest(".brand")) { event.preventDefault(); view = "overview"; render(); return; }
+  const button = event.target.closest("button");
+  if (!button) return;
+  const d = button.dataset;
+  if (d.view) { view = d.view; render(); return; }
+  if (d.edit) return editProblem(Number(d.edit));
+  if (d.review) return reviewDialog(Number(d.review));
+  if (d.log) return logDialog(Number(d.log));
+  if (d.topicEdit) return topicDialog(d.topicEdit);
+  if (d.start) {
+    if (mutate(s => startAttempt(s.problems.find(p => p.id === Number(d.start))))) {
+      editProblem(Number(d.start)); toast("Attempt started. Existing unknown history was not backfilled.");
+    }
+    return;
+  }
+  if (d.queue) {
+    if (mutate(s => queueReview(s, s.problems.find(p => p.id === Number(d.queue))))) editProblem(Number(d.queue));
+    return;
+  }
+  if (d.delete) {
+    if (confirm("Delete this problem and its plans, time logs, and review history? Export a backup first if needed.")
+      && mutate(s => deleteProblem(s, Number(d.delete)))) $("#editor").close();
+    return;
+  }
+  if (d.moveTopic) {
+    mutate(s => { const i = s.topics.findIndex(t => t.id === d.moveTopic), j = i + Number(d.direction);
+      if (j >= 0 && j < s.topics.length) [s.topics[i], s.topics[j]] = [s.topics[j], s.topics[i]]; });
+    return;
+  }
+  if (d.planRemove !== undefined) return mutate(s => s.plans[selectedDate].splice(Number(d.planRemove), 1));
+  if (d.sessionRemove !== undefined) {
+    if (confirm("Remove this time log?")) mutate(s => s.sessions.splice(Number(d.sessionRemove), 1));
+    return;
+  }
+  if (d.action === "close") $("#editor").close();
+  if (d.action === "add-problem") editProblem();
+  if (d.action === "export") download(`interview-atlas-${today()}.json`, JSON.stringify(state, null, 2), "application/json");
+  if (d.action === "csv") download(`interview-atlas-${today()}.csv`, "\uFEFF" + csvExport(state), "text/csv;charset=utf-8");
+  if (d.action === "import") $("#import-file").click();
+  if (d.action === "recover") download("interview-atlas-recovery.json", brokenStorage || stored || "", "application/json");
+  if (d.action === "save-goal") mutate(s => { s.dailyGoals[selectedDate] = Number($("#day-goal").value); });
+  if (d.action === "carry") {
+    const from = selectedDate;
+    if (mutate(s => carryForward(s, from))) { selectedDate = addDays(from, 1); render(); toast("Unfinished sessions moved to the next day."); }
+  }
+});
+document.addEventListener("change", event => {
+  const el = event.target;
+  if (el.dataset.filter) { filters[el.dataset.filter] = el.value; render(); }
+  if (el.id === "plan-date" && el.value) { selectedDate = el.value; render(); }
+  if (el.dataset.planDone !== undefined) mutate(s => { s.plans[selectedDate][Number(el.dataset.planDone)].done = el.checked; });
+});
+document.addEventListener("input", event => {
+  if (event.target.id !== "search") return;
+  filters.text = event.target.value;
+  const position = event.target.selectionStart;
+  render(); $("#search").focus(); $("#search").setSelectionRange(position, position);
+});
+document.addEventListener("submit", event => {
+  event.preventDefault();
+  const form = event.target, formId = form.getAttribute("id"), f = new FormData(form), val = key => String(f.get(key) ?? "");
+  const optionalNumber = key => val(key) === "" ? null : Number(val(key));
+  let success = false;
+  if (formId === "problem-form") success = mutate(s => {
+    const isNew = editId === null;
+    let p = isNew ? problemDefaults(Number(val("id")), val("title"), val("difficulty"), val("topicId")) : s.problems.find(p => p.id === editId);
+    const oldStatus = p.status;
+    for (const key of ["title", "url", "topicId", "difficulty", "status"]) p[key] = val(key).trim();
+    for (const key of ["priority", "independence", "understanding", "started", "completed", "nextReview"]) p[key] = val(key) || null;
+    p.attempts = optionalNumber("attempts"); p.historicalMinutes = optionalNumber("historicalMinutes");
+    if (f.has("pattern")) for (const key of ["pattern", "notes", "mistakes", "timeComplexity", "spaceComplexity"]) p[key] = val(key);
+    p.assistanceKnown = f.has("assistanceKnown");
+    p.reviewRequired = f.has("reviewRequired") || p.status === "REVIEW";
+    p.masteryChecks = [0, 1, 2, 3].map(i => f.has(`mastery-${i}`));
+    if (!["DONE", "REVIEW"].includes(oldStatus) && completed(p)) {
+      p.completed ||= today();
+      if (p.assistanceKnown || ["Minor Hint", "Major Hint", "Solution Needed"].includes(p.independence)) queueReview(s, p);
+    }
+    if (p.status !== "TODO" && p.independence === "Not Attempted") p.independence = null;
+    if (!p.reviewRequired) p.nextReview = null;
+    if (isNew) s.problems.push(p);
+  });
+  if (formId === "review-form") success = mutate(s => {
+    const date = val("date");
+    if (date > today()) throw new Error("A completed review cannot be in the future.");
+    recordReview(s, s.problems.find(p => p.id === editId), val("result"), date, val("note"));
+    if (val("minutes")) s.sessions.push({ problemId: editId, date, minutes: Number(val("minutes")) });
+  });
+  if (formId === "log-form") success = mutate(s => {
+    if (val("date") > today()) throw new Error("Actual study time cannot be logged in the future.");
+    s.sessions.push({ problemId: editId, date: val("date"), minutes: Number(val("minutes")) });
+  });
+  if (formId === "topic-form") success = mutate(s => {
+    const t = s.topics.find(t => t.id === form.dataset.id);
+    t.start = val("start") || null; t.days = optionalNumber("days"); t.note = val("note");
+  });
+  if (formId === "plan-form") success = mutate(s => {
+    s.plans[selectedDate] ||= [];
+    const item = { problemId: Number(val("problemId")), kind: val("kind"), minutes: Number(val("minutes")), done: false };
+    const existing = s.plans[selectedDate].find(x => x.problemId === item.problemId && x.kind === item.kind);
+    if (existing) existing.minutes += item.minutes; else s.plans[selectedDate].push(item);
+  });
+  if (formId === "settings-form") success = mutate(s => {
+    s.settings.dailyMinutes = Number(val("dailyMinutes"));
+    s.settings.intervals = val("intervals").split(",").map(x => Number(x.trim()));
+    for (const p of s.problems) p.reviewStage = Math.min(p.reviewStage, s.settings.intervals.length - 1);
+  });
+  if (success) { $("#editor").close(); toast("Saved on this device."); }
+});
+$("#import-file").addEventListener("change", async event => {
+  const file = event.target.files[0]; event.target.value = "";
+  if (!file) return;
+  try {
+    if (file.size > 10 * 1024 * 1024) throw new Error("Choose a JSON file smaller than 10 MB.");
+    const candidate = validateState(JSON.parse(await file.text()));
+    if (!confirm(`Replace this browser's workspace with ${candidate.problems.length} problems from this backup?`)) return;
+    persist(candidate, true); render(); toast("Backup imported. Other devices are unchanged.");
+  } catch (error) { toast(`Import failed: ${error.message}`); }
+});
+window.addEventListener("storage", event => {
+  if (event.key === KEY && event.newValue !== stored) {
+    $("#save-state").textContent = "Changed in another tab — reload before editing";
+    toast("Another tab updated your data. Reload this tab before saving.");
+  }
+});
+async function initialize() {
+  try {
+    stored = localStorage.getItem(KEY);
+    if (stored) state = validateState(JSON.parse(stored));
+    $("#save-state").textContent = stored ? "Loaded from this device" : "Local-first · export regularly";
+  } catch {
+    storageBlocked = true; brokenStorage = stored;
+    $("#save-state").textContent = "Storage needs attention";
+  }
+  const setupKey = new URLSearchParams(location.hash.slice(1)).get("key");
+  if (setupKey) {
+    try {
+      const decode = text => Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
+      const response = await fetch("./bootstrap.json", { cache: "no-store" });
+      if (!response.ok) throw new Error("Initial progress could not be downloaded.");
+      const encrypted = await response.json();
+      const key = await crypto.subtle.importKey("raw", decode(setupKey), "AES-GCM", false, ["decrypt"]);
+      const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decode(encrypted.iv) }, key, decode(encrypted.data));
+      const candidate = validateState(JSON.parse(new TextDecoder().decode(clear)));
+      if (!stored || confirm("This device already has progress. Replace it with the initial private snapshot? Export first if you want to keep it.")) persist(candidate, true);
+      history.replaceState(null, "", location.pathname + location.search);
+    } catch {
+      toast("The personal setup link could not be loaded. Keep the link and retry, or import your JSON backup.");
+    }
+  }
+  const next = statistics(state).next;
+  if (next) expanded.add(next.topicId);
+  render();
+}
+await initialize();
