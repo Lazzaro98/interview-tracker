@@ -5,6 +5,10 @@ curriculum contains 100 LeetCode problems across 14 ordered topics.
 
 ## Features
 
+- A focused overview and simple problem editor: status, optional notes, and a
+  LeetCode link. Dates, complexity, mastery checks, and other metadata are kept
+  under **More details**, without removing existing data. Charts and additional
+  metrics are available under **More stats**.
 - Separate completion, mastery, independence, and assistance tracking.
 - Editable problem details, notes, mistakes, complexity, attempts, and dates.
 - Adaptive spaced repetition and a complete review history.

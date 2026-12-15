@@ -40,23 +40,47 @@ try {
     await page.locator(`[data-edit="${id}"]`).first().click();
   };
   await page.goto(base + (key ? `/#key=${key}` : "/"));
-  await page.getByRole("heading", { name: "Your next chapter." }).waitFor();
+  await page.getByRole("heading", { name: "Your practice" }).waitFor();
   if (key) {
     assert.deepEqual(await data(), fixture);
     assert.equal(new URL(page.url()).hash, "");
     assert(!requests.some(url => url.includes(key)));
   }
   const stats = statistics(fixture);
-  assert(await page.getByText(`${stats.done} of 100 problems · DONE + REVIEW`, { exact: true }).isVisible());
-  assert(await page.getByText("0 mastered · separate from completion", { exact: true }).isVisible());
+  assert(await page.getByText(`${stats.done} of 100 problems`, { exact: true }).isVisible());
+  assert(await page.locator(".overview-metrics").getByText("0 mastered", { exact: true }).isVisible());
+  assert.equal(await page.locator(".metric:visible").count(), 3);
+  assert.equal(await page.locator(".chart:visible").count(), 0);
+  await page.locator("#more-stats > summary").click();
+  assert(await page.locator(".chart").first().isVisible());
+  await page.locator("#more-stats > summary").click();
 
   // Unattempted patterns stay hidden; an explicit attempt unlocks them.
   await edit(125);
+  assert.equal(await page.locator(".problem-list:visible th").count(), 3);
+  assert.equal(await page.locator("#editor [name=started]").isVisible(), false);
   assert.equal(await page.locator("#editor [name=pattern]").count(), 0);
   assert(!(await page.locator("#editor").innerText()).includes("Opposite Direction Pointers"));
   await page.getByRole("button", { name: "Start an attempt", exact: true }).click();
   assert.equal(await page.locator("#editor [name=pattern]").inputValue(), "Opposite Direction Pointers");
   assert.equal((await data()).problems.find(p => p.id === 125).attempts, 1);
+  assert.equal(await page.locator("#problem-form input:visible, #problem-form select:visible, #problem-form textarea:visible").count(), 2);
+  const simpleBefore = (await data()).problems.find(p => p.id === 125);
+  await page.locator('[name="notes"]').fill("A short note, without filling in a form.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const saveBounds = await page.getByRole("button", { name: "Save problem", exact: true }).boundingBox();
+  assert(saveBounds.y >= 0 && saveBounds.y + saveBounds.height <= 844, "Save stays in view on a phone");
+  await page.getByRole("button", { name: "Save problem", exact: true }).click();
+  assert.deepEqual((await data()).problems.find(p => p.id === 125), { ...simpleBefore, notes: "A short note, without filling in a form." });
+  await page.setViewportSize({ width: 1440, height: 1050 });
+  await edit(125);
+  await page.locator("#problem-details > summary").click();
+  await page.locator('[name="started"]').fill(addDays(today(), 1));
+  await page.locator("#problem-details > summary").click();
+  await page.getByRole("button", { name: "Save problem", exact: true }).click();
+  assert(await page.locator("#problem-details").evaluate(el => el.open), "Invalid advanced fields reveal themselves");
+  assert.equal((await data()).problems.find(p => p.id === 125).started, simpleBefore.started);
+  await page.locator('[name="started"]').fill(simpleBefore.started);
   await page.locator('[name="status"]').selectOption("DONE");
   await page.locator('[name="independence"]').selectOption("Independently Solved");
   await page.locator('[name="understanding"]').selectOption("Mastered");
@@ -73,13 +97,21 @@ try {
   await edit(125);
   assert.equal(await page.evaluate(() => window.injected), undefined);
   assert.equal(await page.locator("#editor img").count(), 0);
+  const masteredBefore = (await data()).problems.find(p => p.id === 125);
+  await page.locator('[name="notes"]').fill("Updated without changing any advanced fields.");
+  await page.getByRole("button", { name: "Save problem", exact: true }).click();
+  assert.deepEqual((await data()).problems.find(p => p.id === 125), { ...masteredBefore, notes: "Updated without changing any advanced fields." });
+  await edit(125);
+  await page.locator("#problem-details > summary").click();
   await page.getByRole("button", { name: "Log time", exact: true }).click();
   await page.locator('[name="minutes"]').fill("25");
   await page.getByRole("button", { name: "Save time", exact: true }).click();
   assert.equal(statistics(await data()).totalMinutes, 25);
 
   await edit(125);
+  await page.locator("#problem-details > summary").click();
   await page.getByRole("button", { name: "Add to review queue", exact: true }).click();
+  await page.locator("#problem-details > summary").click();
   await page.getByRole("button", { name: "Record review", exact: true }).click();
   await page.locator('[name="result"]').selectOption("again");
   await page.locator('[name="note"]').fill("Retry without notes.");
@@ -104,13 +136,14 @@ try {
 
   await navigate("curriculum");
   await page.locator("#search").fill("");
-  await page.locator('details[data-topic="topic-1"] > summary').click();
-  if (!(await page.locator('[data-topic-edit="topic-1"]').isVisible()))
+  if (!(await page.locator('details[data-topic="topic-1"]').evaluate(el => el.open)))
     await page.locator('details[data-topic="topic-1"] > summary').click();
+  await page.locator('[data-topic="topic-1"] .topic-options > summary').click();
   await page.locator('[data-topic-edit="topic-1"]').click();
   await page.locator('[name="days"]').fill("2");
   await page.locator('[name="start"]').fill(today());
   await page.getByRole("button", { name: "Save topic", exact: true }).click();
+  await page.locator('[data-topic="topic-1"] .topic-options > summary').click();
   await page.locator('[data-move-topic="topic-1"][data-direction="1"]').click();
   assert.equal((await data()).topics[1].id, "topic-1");
   assert.equal((await data()).topics[1].days, 2);
@@ -122,6 +155,7 @@ try {
   await page.getByRole("button", { name: "Save problem", exact: true }).click();
   assert.equal((await data()).problems.length, 101);
   await edit(9999);
+  await page.locator("#problem-details > summary").click();
   await page.getByRole("button", { name: "Delete problem", exact: true }).click();
   assert.equal((await data()).problems.length, 100);
 
@@ -143,7 +177,7 @@ try {
   await page.getByText("Backup imported. Other devices are unchanged.").waitFor();
   assert.deepEqual(await data(), fixture);
   await page.reload();
-  await page.getByRole("heading", { name: "Your next chapter." }).waitFor();
+  await page.getByRole("heading", { name: "Your practice" }).waitFor();
   assert.deepEqual(await data(), fixture);
   validateState(await data());
   for (const width of [1024, 768, 390]) {
@@ -157,8 +191,8 @@ try {
   const clean = await browser.newContext();
   const anonymous = await clean.newPage();
   await anonymous.goto(base);
-  await anonymous.getByRole("heading", { name: "Your next chapter." }).waitFor();
-  assert(await anonymous.getByText("0 of 100 problems · DONE + REVIEW", { exact: true }).isVisible());
+  await anonymous.getByRole("heading", { name: "Your practice" }).waitFor();
+  assert(await anonymous.getByText("0 of 100 problems", { exact: true }).isVisible());
   await anonymous.evaluate(() => localStorage.setItem("interview-atlas-v1", "{broken"));
   await anonymous.reload();
   await anonymous.getByText(/Stored data could not be loaded safely/).waitFor();
@@ -169,8 +203,10 @@ try {
   // A stale tab must not overwrite newer progress from another tab.
   const otherTab = await context.newPage();
   await otherTab.goto(base);
-  await otherTab.getByRole("heading", { name: "Your next chapter." }).waitFor();
+  await otherTab.getByRole("heading", { name: "Your practice" }).waitFor();
   await otherTab.locator("[data-edit]").first().click();
+  if (!(await otherTab.getByRole("button", { name: "Start an attempt", exact: true }).isVisible()))
+    await otherTab.locator("#problem-details > summary").click();
   await otherTab.getByRole("button", { name: "Start an attempt", exact: true }).click();
   const latest = await data();
   await page.setViewportSize({ width: 1440, height: 1050 });

@@ -84,7 +84,7 @@ const field = (label, name, value = "", type = "text", extra = "") => `<label>${
 const select = (label, name, options) => `<label>${e(label)}<select name="${name}">${options}</select></label>`;
 const textArea = (label, name, value) => `<label class="wide">${e(label)}<textarea name="${name}">${e(value)}</textarea></label>`;
 function heading(title, description, actions = "") {
-  return `<div class="heading"><div><p class="eyebrow">TECHNICAL INTERVIEW PREPARATION</p><h1>${e(title)}</h1><p>${e(description)}</p></div><div class="actions">${actions}</div></div>`;
+  return `<div class="heading"><div><h1>${e(title)}</h1><p>${e(description)}</p></div><div class="actions">${actions}</div></div>`;
 }
 function progress(label, value, total, note = "") {
   return `<div class="progress-row"><header><span>${e(label)}</span><span>${value}/${total} · ${percent(value, total)}%</span></header><progress aria-label="${e(label)} completion" value="${value}" max="${total || 1}"></progress>${note ? `<small>${e(note)}</small>` : ""}</div>`;
@@ -111,11 +111,16 @@ function overview() {
   const stats = statistics(state);
   const metric = (label, value, note) => `<div class="metric"><div class="label">${label}</div><div class="value">${value}</div><small>${note}</small></div>`;
   const topic = state.topics.find(t => t.id === stats.next?.topicId);
-  return heading("Your next chapter.", "A clear path from solving problems to understanding them.", `<button data-action="export">Export backup</button><button class="primary" data-view="planner">Plan today</button>`)
-    + `<div class="hero"><div><span class="eyebrow">CURRENT FOCUS · ${e(topic?.name || "Curriculum complete")}</span><h2>${stats.next ? `${stats.next.id}. ${e(stats.next.title)}` : "Keep your understanding fresh."}</h2><p>${stats.next?.status === "IN PROGRESS" ? "Continue the problem you already started." : "Follow the curriculum, then make time for review."}</p></div>${stats.next ? `<button class="primary" data-edit="${stats.next.id}">Open next problem →</button>` : `<button data-view="reviews">Open reviews</button>`}</div>`
-    + `<div class="grid metrics">${metric("Completion", `${percent(stats.done, stats.total)}%`, `${stats.done} of ${stats.total} problems · DONE + REVIEW`)}
-    ${metric("Mastery", `${percent(stats.mastered, stats.total)}%`, `${stats.mastered} mastered · separate from completion`)}
-    ${metric("Independently solved", stats.independent, "Completed with recorded independence")}
+  const due = state.problems.filter(p => p.reviewRequired && (!p.nextReview || p.nextReview <= today()));
+  return heading("Your practice", "One problem at a time.")
+    + `<div class="hero"><div><span class="muted">${e(topic?.name || "Curriculum complete")}</span><h2>${stats.next ? `${stats.next.id}. ${e(stats.next.title)}` : "Keep your understanding fresh."}</h2></div>${stats.next ? `<button class="primary" data-edit="${stats.next.id}">${stats.next.status === "IN PROGRESS" ? "Continue" : "Open problem"} →</button>` : `<button data-view="reviews">Open reviews</button>`}</div>`
+    + `<div class="grid metrics overview-metrics">${metric("Completion", `${percent(stats.done, stats.total)}%`, `${stats.done} of ${stats.total} problems`)}
+    ${metric("Mastery", `${percent(stats.mastered, stats.total)}%`, `${stats.mastered} mastered`)}
+    ${metric("To revisit", due.length, "Ready for another try")}</div>
+    <section class="card"><div class="section-heading"><h2>Up for review</h2><button class="ghost" data-view="reviews">All reviews →</button></div>
+    ${due.length ? due.slice(0, 3).map(p => `<div class="review-row"><button class="ghost" data-edit="${p.id}">${e(p.title)}</button><button data-review="${p.id}">Record review</button></div>`).join("") : `<p class="muted">You're all caught up.</p>`}</section>
+    <details class="disclosure space" id="more-stats"><summary>More stats</summary><div class="disclosure-body">
+    <div class="grid metrics">${metric("Independently solved", stats.independent, "Completed with recorded independence")}
     ${metric("Solved with assistance", stats.hints, "Completed with hints or a solution")}
     ${metric("Reviews due", stats.due, `${stats.unscheduled} additional reviews need a date`)}
     ${metric("Study streak", `${stats.streak} day${stats.streak === 1 ? "" : "s"}`, "Based only on dated study sessions")}
@@ -133,7 +138,7 @@ function overview() {
     }).join("")}</section><section class="card"><h2>Daily activity</h2><p class="muted">Actual study minutes, not estimated effort.</p>${activityChart(stats.activity)}
     <h3>Completed ≠ mastered</h3><p class="muted">Mastery means solving independently, explaining the algorithm, analyzing complexity, and answering follow-up questions.</p>
     <div class="notice info">Unknown historical dates, time, attempts, and assistance levels stay blank. A solution file is not proof of mastery.</div>
-    <button data-view="reviews">Make room for review →</button></section></div>`;
+    <button data-view="reviews">Make room for review →</button></section></div></div></details>`;
 }
 function filteredProblems() {
   let items = state.problems.filter(p => (!filters.text || `${p.id} ${p.title}`.toLowerCase().includes(filters.text.toLowerCase()))
@@ -150,21 +155,24 @@ function filteredProblems() {
 }
 function curriculum() {
   const items = filteredProblems();
-  return heading("Curriculum", `${items.length} matching problems · follow the order or build your own path.`, `<button class="primary" data-action="add-problem">+ Add problem</button>`)
-    + `<div class="filters"><label>Search<input id="search" value="${e(filters.text)}" placeholder="Problem name or LeetCode ID"></label>
+  return heading("Curriculum", `${items.length} problems. Your pace.`, `<button data-action="add-problem">+ Add problem</button>`)
+    + `<div class="search-filters"><label>Search<input id="search" value="${e(filters.text)}" placeholder="Problem name or LeetCode ID"></label>
+    <label>Status<select data-filter="status">${option("", filters.status, "All statuses")}${choices(STATUSES, filters.status)}</select></label></div>
+    <details class="disclosure filter-options"${filters.topic || filters.difficulty || filters.sort !== "curriculum" ? " open" : ""}><summary>More filters</summary><div class="filters disclosure-body">
     <label>Topic<select data-filter="topic">${option("", filters.topic, "All topics")}${topicOptions(filters.topic)}</select></label>
-    <label>Status<select data-filter="status">${option("", filters.status, "All statuses")}${choices(STATUSES, filters.status)}</select></label>
     <label>Difficulty<select data-filter="difficulty">${option("", filters.difficulty, "All levels")}${["E", "M", "H"].map(x => option(x, filters.difficulty, { E: "Easy", M: "Medium", H: "Hard" }[x])).join("")}</select></label>
-    <label>Sort within topic<select data-filter="sort">${["curriculum", "title", "difficulty", "status", "priority"].map(x => option(x, filters.sort, x[0].toUpperCase() + x.slice(1))).join("")}</select></label></div>`
+    <label>Sort within topic<select data-filter="sort">${["curriculum", "title", "difficulty", "status", "priority"].map(x => option(x, filters.sort, x[0].toUpperCase() + x.slice(1))).join("")}</select></label></div></details>`
     + state.topics.map((t, index) => {
       const rows = items.filter(p => p.topicId === t.id);
       if (!rows.length) return "";
       const all = state.problems.filter(p => p.topicId === t.id), done = all.filter(completed).length;
       const open = expanded.has(t.id) || !!filters.text;
-      return `<details class="topic" data-topic="${t.id}"${open ? " open" : ""}><summary><span class="muted">${String(index + 1).padStart(2, "0")}</span><span class="topic-name"><strong>${e(t.name)}</strong><small>${done}/${all.length} complete · ${t.days === null ? "Review phase / no duration recorded" : `${t.days} estimated day${t.days === 1 ? "" : "s"}`} ${t.start ? `· starts ${t.start}` : ""}</small></span><progress aria-label="${e(t.name)} completion" max="${all.length || 1}" value="${done}"></progress></summary>
-      <div class="topic-body"><div class="topic-controls"><small>${e(t.note || "Estimates are flexible, not deadlines.")}</small><div class="actions"><button data-topic-edit="${t.id}">Schedule & notes</button><button aria-label="Move ${e(t.name)} up" data-move-topic="${t.id}" data-direction="-1"${index === 0 ? " disabled" : ""}>↑</button><button aria-label="Move ${e(t.name)} down" data-move-topic="${t.id}" data-direction="1"${index === state.topics.length - 1 ? " disabled" : ""}>↓</button></div></div>
+      return `<details class="topic" data-topic="${t.id}"${open ? " open" : ""}><summary><span class="muted">${String(index + 1).padStart(2, "0")}</span><span class="topic-name"><strong>${e(t.name)}</strong><small>${done}/${all.length} complete</small></span><progress aria-label="${e(t.name)} completion" max="${all.length || 1}" value="${done}"></progress></summary>
+      <div class="topic-body">
       ${t.theory.length ? `<details class="topic-theory"><summary>Theory to revisit before this topic</summary><ul>${t.theory.map(x => `<li>${e(x)}</li>`).join("")}</ul></details>` : ""}
-      <div class="table-scroll"><table><thead><tr><th>Problem</th><th>Difficulty</th><th>Status</th><th>Independence</th><th>Understanding</th><th>Time</th><th>Review</th></tr></thead><tbody>${rows.map(p => `<tr><td class="name"><button data-edit="${p.id}">${p.id}. ${e(p.title)}</button>${p.group ? `<small>${e(p.group)}</small>` : ""}</td><td>${diff(p)}</td><td>${badge(p.status)}</td><td>${e(p.independence ?? (p.assistanceKnown ? "Assisted · level not recorded" : "Not recorded"))}</td><td>${e(p.understanding ?? "Not recorded")}</td><td>${minutesFor(state, p.id) ? fmtMinutes(minutesFor(state, p.id)) : "—"}</td><td>${p.reviewRequired ? e(p.nextReview || "Needs date") : "—"}</td></tr>`).join("")}</tbody></table></div></div></details>`;
+      <div class="table-scroll"><table class="problem-list"><thead><tr><th>Problem</th><th>Difficulty</th><th>Status</th></tr></thead><tbody>${rows.map(p => `<tr><td class="name"><button data-edit="${p.id}">${p.id}. ${e(p.title)}</button>${p.group ? `<small>${e(p.group)}</small>` : ""}</td><td>${diff(p)}</td><td>${badge(p.status)}</td></tr>`).join("")}</tbody></table></div>
+      <details class="disclosure topic-options"><summary>Topic options</summary><div class="topic-controls disclosure-body"><small>${e(t.note || "Estimates are flexible, not deadlines.")}</small><div class="actions"><button data-topic-edit="${t.id}">Schedule & notes</button><button aria-label="Move ${e(t.name)} up" data-move-topic="${t.id}" data-direction="-1"${index === 0 ? " disabled" : ""}>↑</button><button aria-label="Move ${e(t.name)} down" data-move-topic="${t.id}" data-direction="1"${index === state.topics.length - 1 ? " disabled" : ""}>↓</button></div></div></details>
+      </div></details>`;
     }).join("") + (!items.length ? `<div class="empty">No problems match these filters.</div>` : "");
 }
 function reviews() {
@@ -233,7 +241,8 @@ function render() {
     if (d.open) expanded.add(d.dataset.topic); else expanded.delete(d.dataset.topic);
   }));
 }
-function openDialog(title, body) {
+function openDialog(title, body, className = "") {
+  $("#editor").className = className;
   $("#editor").innerHTML = `<div class="dialog-header"><h2 id="dialog-title">${e(title)}</h2><button data-action="close" aria-label="Close dialog">×</button></div>${body}`;
   if (!$("#editor").open) $("#editor").showModal();
 }
@@ -241,16 +250,23 @@ function editProblem(id = null) {
   editId = id;
   const p = id ? state.problems.find(p => p.id === id) : problemDefaults(1, "", "E", state.topics[0].id);
   const reveal = !id || attempted(p);
-  openDialog(id ? `${p.id}. ${p.title}` : "Add a problem", `
-    ${id ? `<div class="actions">${badge(p.status)}${diff(p)}<a href="${e(p.url)}" target="_blank" rel="noopener noreferrer">Open on LeetCode ↗</a><button data-start="${p.id}">Start an attempt</button><button data-log="${p.id}">Log time</button><button data-review="${p.id}">Record review</button></div>` : ""}
-    <form id="problem-form" class="space"><div class="form-grid">
-    ${field("LeetCode ID", "id", id || "", "number", `min="1" required ${id ? "readonly" : ""}`)}
+  const identityFields = `${field("LeetCode ID", "id", id || "", "number", `min="1" required ${id ? "readonly" : ""}`)}
     ${field("Problem name", "title", p.title, "text", "required")}
     ${field("Direct LeetCode link", "url", p.url, "url", "required")}
     ${select("Topic", "topicId", topicOptions(p.topicId))}
-    ${select("Difficulty", "difficulty", choices(["E", "M", "H"], p.difficulty))}
-    ${select("Priority", "priority", choices(["High", "Medium", "Low"], p.priority, true))}
+    ${select("Difficulty", "difficulty", choices(["E", "M", "H"], p.difficulty))}`;
+  openDialog(id ? `${p.id}. ${p.title}` : "Add a problem", `
+    ${id ? `<div class="problem-meta">${diff(p)}<a href="${e(p.url)}" target="_blank" rel="noopener noreferrer">Open on LeetCode ↗</a></div>` : ""}
+    <form id="problem-form" class="space"><div class="grid">
+    ${!id ? `<div class="form-grid">${identityFields}</div>` : ""}
     ${select("Status", "status", choices(STATUSES, p.status))}
+    ${reveal ? textArea("Personal notes (optional)", "notes", p.notes)
+      : `<div><p class="fine">Try it first. Your notes unlock when you start.</p><button type="button" data-start="${p.id}">Start an attempt</button></div>`}
+    </div>
+    <details class="disclosure space" id="problem-details"><summary>More details</summary>
+    <div class="disclosure-body"><div class="form-grid">
+    ${id ? identityFields : ""}
+    ${select("Priority", "priority", choices(["High", "Medium", "Low"], p.priority, true))}
     ${select("Independence", "independence", choices(INDEPENDENCE, p.independence, true))}
     ${select("Understanding", "understanding", choices(UNDERSTANDING, p.understanding, true))}
     ${field("Attempts (unknown = blank)", "attempts", p.attempts ?? "", "number", 'min="0"')}
@@ -260,33 +276,39 @@ function editProblem(id = null) {
     <div><label>Total recorded time</label><p>${id ? fmtMinutes(minutesFor(state, id)) : "0m"}</p><small>Earlier time + dated session logs. Leave unknown history blank.</small></div>
     ${reveal ? field("Algorithm pattern", "pattern", p.pattern) + field("Time complexity", "timeComplexity", p.timeComplexity)
       + field("Space complexity", "spaceComplexity", p.spaceComplexity)
-      + textArea("Personal notes", "notes", p.notes) + textArea("Mistakes to revisit", "mistakes", p.mistakes)
-      : `<div class="notice info wide">Patterns, complexity notes, and solution notes unlock after you start an attempt. No hints before you try.</div>`}
+      + textArea("Mistakes to revisit", "mistakes", p.mistakes) : ""}
     <label class="check wide"><input type="checkbox" name="assistanceKnown"${p.assistanceKnown ? " checked" : ""}> Assistance was used (even if its level was not recorded)</label>
     <label class="check"><input type="checkbox" name="reviewRequired"${p.reviewRequired ? " checked" : ""}> Review required</label>
     ${field("Next review date", "nextReview", p.nextReview || "", "date")}
     <div class="wide subsection"><h3>Mastery checks</h3><p class="fine">All four must be true to select Mastered. Completion alone is not enough.</p>
     ${["I can solve it independently", "I can explain why the algorithm works", "I can analyze time and space complexity", "I can answer follow-up questions"].map((text, i) => `<label class="check"><input type="checkbox" name="mastery-${i}"${p.masteryChecks[i] ? " checked" : ""}>${text}</label>`).join("")}</div>
-    </div><div class="dialog-footer">${id ? `<button class="danger" type="button" data-delete="${id}">Delete problem</button><button type="button" data-queue="${id}">Add to review queue</button>` : ""}<button class="primary">Save problem</button></div></form>
-    ${id ? `<div class="subsection"><h3>Review history</h3>${p.reviews.length ? `<div class="table-scroll"><table><thead><tr><th>Date</th><th>Outcome</th><th>Next review</th><th>Notes</th></tr></thead><tbody>${p.reviews.map(r => `<tr><td>${r.date}</td><td>${e(r.result)}</td><td>${r.nextReview}</td><td>${e(r.note)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No reviews recorded. No historical dates have been guessed.</p>`}</div>` : ""}`);
+    </div>
+    ${id ? `<div class="actions subsection">${reveal ? `<button type="button" data-start="${id}">Start an attempt</button>` : ""}<button type="button" data-log="${id}">Log time</button><button type="button" data-review="${id}">Record review</button><button type="button" data-queue="${id}">Add to review queue</button></div>
+    <div class="subsection"><h3>Review history</h3>${p.reviews.length ? `<div class="table-scroll"><table><thead><tr><th>Date</th><th>Outcome</th><th>Next review</th><th>Notes</th></tr></thead><tbody>${p.reviews.map(r => `<tr><td>${r.date}</td><td>${e(r.result)}</td><td>${r.nextReview}</td><td>${e(r.note)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No reviews yet.</p>`}</div>
+    <button class="danger" type="button" data-delete="${id}">Delete problem</button>` : ""}
+    </div></details>
+    <div class="dialog-footer"><button class="primary">Save problem</button></div></form>`, "problem-editor");
 }
 function reviewDialog(id) {
   editId = id;
   const p = state.problems.find(p => p.id === id);
   openDialog(`Review · ${p.title}`, `<form id="review-form" class="grid">
-    ${field("Review date", "date", selectedDate && view === "planner" ? selectedDate : today(), "date", `required max="${today()}"`)}
     ${select("How did independent recall go?", "result", option("again", "", "Again — needed the solution / could not solve")
       + option("hard", "", "Hard — needed hints") + option("good", "good", "Good — solved independently") + option("easy", "", "Easy — fluent independent recall"))}
     ${textArea("What should you remember next time?", "note", "")}
+    <details class="disclosure"><summary>More details</summary><div class="grid disclosure-body">
+    ${field("Review date", "date", selectedDate && view === "planner" ? selectedDate : today(), "date", `required max="${today()}"`)}
     ${field("Study minutes (optional)", "minutes", "", "number", 'min="1" max="1440"')}
-    <p class="fine">This records a review attempt, not a mastery claim. Independence and mastery assessments remain yours to update.</p>
+    </div></details>
     <button class="primary">Save review</button></form>`);
 }
 function logDialog(id) {
   editId = id;
   openDialog("Log focused study time", `<form id="log-form" class="grid">
-    ${field("Date", "date", view === "planner" ? selectedDate : today(), "date", `required max="${today()}"`)}
     ${field("Minutes", "minutes", "", "number", 'min="1" max="1440" required')}
+    <details class="disclosure"><summary>Change date</summary><div class="disclosure-body">
+    ${field("Date", "date", view === "planner" ? selectedDate : today(), "date", `required max="${today()}"`)}
+    </div></details>
     <button class="primary">Save time</button></form>`);
 }
 function topicDialog(id) {
@@ -373,6 +395,10 @@ document.addEventListener("input", event => {
   const position = event.target.selectionStart;
   render(); $("#search").focus(); $("#search").setSelectionRange(position, position);
 });
+document.addEventListener("invalid", event => {
+  for (let details = event.target.closest("details"); details; details = details.parentElement?.closest("details"))
+    details.open = true;
+}, true);
 document.addEventListener("submit", event => {
   event.preventDefault();
   const form = event.target, formId = form.getAttribute("id"), f = new FormData(form), val = key => String(f.get(key) ?? "");
