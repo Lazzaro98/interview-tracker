@@ -1,0 +1,42 @@
+.company-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+.company-card{display:grid;gap:15px;color:var(--text);border-top:3px solid #8bbaff}
+.company-card:nth-child(2n){border-top-color:#bcacff}
+.company-card:hover{text-decoration:none;border-color:var(--accent)}
+.company-identity{display:flex;gap:14px;align-items:center;min-width:0}
+.company-identity h2{margin:0}
+.company-logo{width:46px;height:46px;flex-shrink:0;border-radius:12px;object-fit:contain;background:#253b4d}
+.monogram{display:grid;place-items:center;font-weight:700;color:var(--blue)}
+.company-tags{display:flex;gap:7px;flex-wrap:wrap}
+.company-tags .badge{white-space:normal}
+.company-facts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0}
+.company-facts dt{font-size:11px;color:var(--muted)}
+.company-facts dd{margin:0;font-size:14px}
+.company-tabs{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid var(--border)}
+.company-tabs a{padding:8px 12px;border:1px solid var(--border);border-radius:9px;font-size:13px}
+.company-tabs a[aria-current=page]{background:#243b48;color:#c4e1ff;border-color:#638cab}
+.company-question-list{margin-top:14px}
+.company-question{display:flex;gap:14px;justify-content:space-between;align-items:center;padding:18px 0;border-bottom:1px solid var(--border)}
+.company-question>div{min-width:0}
+.company-question h3{margin:6px 0}
+.company-question h3 button{padding:0;border:0;background:none;text-align:left;color:var(--blue)}
+.company-question .company-tags{margin-bottom:6px}
+.company-question>button{flex-shrink:0}
+.company-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.company-plan-row{display:flex;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);padding:10px 0}
+.source-row{border:1px solid var(--border);border-radius:10px;min-width:0;padding:14px}
+.source-row legend{font-size:13px;color:var(--muted)}
+.architecture-diagram{display:block;max-width:100%;max-height:600px;object-fit:contain}
+.import-example{overflow:auto;max-width:100%;font-size:12px}
+#content .company-question p{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:760px){
+  .sidebar nav{display:grid;grid-template-columns:1fr 1fr;overflow:visible;gap:6px}
+  .sidebar nav button{white-space:normal;text-align:center;line-height:1.4;min-height:40px;padding:8px;border-color:var(--border);background:var(--panel)}
+  .sidebar nav button:last-child{grid-column:1/-1}
+  .company-cards,.company-filters{grid-template-columns:1fr}
+  .company-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .company-tabs a{text-align:center;padding:10px 6px}
+  .company-question{align-items:flex-start;flex-wrap:wrap}
+  .company-question>div{flex-basis:100%}
+  .company-plan-row{align-items:flex-start}
+  .company-card{gap:12px}
+}

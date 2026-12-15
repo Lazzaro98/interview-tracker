@@ -16,12 +16,18 @@ function merge(base, local, remote, path) {
   if (equal(local, remote)) return local;
   if (equal(local, base)) return remote;
   if (equal(remote, base)) return local;
+  if (path === "workspace.companyPrep" && base === undefined && object(local) && object(remote))
+    return merge({ companies: [], tasks: [] }, local, remote, path);
+  if (path.startsWith("workspace.companyPrep.") && path.endsWith(".updated")
+    && [local, remote].every(v => typeof v === "string" && !Number.isNaN(Date.parse(v))))
+    return Date.parse(local) > Date.parse(remote) ? local : remote;
   if (object(base) && object(local) && object(remote)) {
     return Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)])]
       .map(k => [k, merge(base[k], local[k], remote[k], `${path}.${k}`)])
       .filter(([, v]) => v !== undefined));
   }
-  if (["workspace.problems", "workspace.topics", "workspace.documents"].includes(path)
+  if ((["workspace.problems", "workspace.topics", "workspace.documents"].includes(path)
+    || (path.startsWith("workspace.companyPrep.") && /\.(companies|tasks|questions|interviews|experiences|sources|plan)$/.test(path)))
     && [base, local, remote].every(Array.isArray)) {
     const ids = items => items.map(p => p.id);
     const baseIds = ids(base), localIds = ids(local), remoteIds = ids(remote);
@@ -125,8 +131,9 @@ export class SyncEngine {
     try {
       const local = validateState(this.read());
       const remote = await this.store.load();
-      const withCloudLibrary = local.documents === undefined && remote?.state.documents
-        ? { ...local, documents: remote.state.documents } : local;
+      const withCloudLibrary = { ...local };
+      for (const key of ["documents", "companyPrep"])
+        if (local[key] === undefined && remote?.state[key] !== undefined) withCloudLibrary[key] = remote.state[key];
       if (this.stopped) return;
       if (!equal(local, this.read()) || !this.canSync()) { delay = 1000; return; }
       let next;

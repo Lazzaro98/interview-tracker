@@ -1,3 +1,4 @@
+import { validateCompanyPrep, preserveLinkedProblem, validateDiagrams } from "./companies.js";
 export const STATUSES = ["TODO", "IN PROGRESS", "DONE", "REVIEW"];
 export const INDEPENDENCE = ["Not Attempted", "Independently Solved", "Minor Hint", "Major Hint", "Solution Needed"];
 export const UNDERSTANDING = ["Not Learned", "Familiar", "Understood", "Can Solve Independently", "Mastered"];
@@ -82,6 +83,7 @@ export function carryForward(state, from) {
   return to;
 }
 export function deleteProblem(state, id) {
+  preserveLinkedProblem(state, id);
   state.problems = state.problems.filter(p => p.id !== id);
   state.sessions = state.sessions.filter(s => s.problemId !== id);
   for (const date of Object.keys(state.plans))
@@ -117,6 +119,8 @@ export function validateState(input) {
     ids.add(p.id);
     requireThat(topicIds.has(p.topicId) && STATUSES.includes(p.status) && ["E", "M", "H"].includes(p.difficulty), "Invalid problem topic, status, or difficulty.");
     requireThat(["title", "pattern", "group", "notes", "mistakes", "timeComplexity", "spaceComplexity"].every(k => safeText(p[k])) && p.title.trim(), "Invalid problem text.");
+    requireThat(["description", "solution", "followUps", "designDecisions", "tradeOffs"].every(k => p[k] === undefined || safeText(p[k])), "Invalid solution notes.");
+    if (p.diagrams !== undefined) validateDiagrams(p.diagrams);
     requireThat(typeof p.url === "string" && /^https:\/\/leetcode\.com\/problems\/[a-z0-9-]+\/?$/.test(p.url), "Use a direct HTTPS LeetCode problem link.");
     requireThat(p.priority === null || ["High", "Medium", "Low"].includes(p.priority), "Invalid priority.");
     requireThat(p.independence === null || INDEPENDENCE.includes(p.independence), "Invalid independence level.");
@@ -152,6 +156,7 @@ export function validateState(input) {
         && Number.isSafeInteger(link.problemId) && link.problemId > 0 && safeText(link.heading)), "Invalid document links.");
     }
   }
+  validateCompanyPrep(s);
   return s;
 }
 export function csvExport(state) {

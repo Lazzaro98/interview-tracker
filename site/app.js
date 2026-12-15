@@ -1,4 +1,6 @@
 import { freshState, problemDefaults } from "./curriculum.js";
+import { createCompanyUI } from "./company-ui.js";
+import { linkNewCurriculumProblem } from "./companies.js";
 import { GitHubStore, SyncEngine, SYNC_REPO } from "./sync.js";
 import { allNotes, canRead, headings, noteKind, noteUrl, renderMarkdown, sectionFor } from "./notes.js";
 import { STATUSES, INDEPENDENCE, UNDERSTANDING, completed, attempted, today, addDays,
@@ -189,6 +191,9 @@ function notesView() {
   const notes = allNotes(state), doc = notes.find(n => n.id === activeNote);
   const intro = `<div class="notice info">Markdown reminders are kept with your private synced workspace. ${syncEngine ? "They arrive automatically with sync." : '<button data-view="data">Connect sync</button> to load them on this device.'}</div>`;
   if (activeNote) {
+    const owner = state.companyPrep?.companies.find(c => c.documentIds.includes(activeNote));
+    if (owner) return heading("Company interview preparation", "This guide now lives with its company, separate from technical study notes.")
+      + `<a class="card" href="#companies/${e(owner.id)}/notes${pendingSection && pendingSection !== "note-start" ? "/" + e(pendingSection) : ""}">Open ${e(owner.name)} preparation →</a>`;
     if (!doc) return heading("Study notes", "This note is not available on this device yet.", `<button data-view="notes">Back to library</button>`) + intro;
     const linked = [...new Set(doc.links.map(link => link.problemId))].map(id => state.problems.find(p => p.id === id)).filter(Boolean);
     const top = heading(doc.title, state.topics.find(t => t.id === doc.topicId)?.name || "Interview preparation",
@@ -229,7 +234,7 @@ function navigate(nextView, docId = null, section = "") {
 }
 function readRoute() {
   const parts = location.hash.slice(1).split("/");
-  if (["overview", "curriculum", "reviews", "planner", "data", "notes"].includes(parts[0])) {
+  if (["overview", "curriculum", "reviews", "planner", "data", "notes", "companies"].includes(parts[0])) {
     view = parts[0];
     try { activeNote = view === "notes" && parts[1] ? decodeURIComponent(parts[1]) : null;
       pendingSection = activeNote ? decodeURIComponent(parts[2] || "note-start") : null;
@@ -291,7 +296,7 @@ function render() {
   });
   $("#review-count").textContent = state.problems.filter(p => p.reviewRequired).length || "";
   $("#content").innerHTML = (storageBlocked ? `<div class="notice storage-warning">Stored data could not be loaded safely. It has NOT been overwritten. Use Data & settings to export/recover or import a valid backup.</div>` : "")
-    + ({ overview, curriculum, reviews, planner, data: dataView, notes: notesView }[view])();
+    + ({ overview, curriculum, reviews, planner, data: dataView, notes: notesView, companies: companyUI.view }[view])();
   document.querySelectorAll("details[data-topic]").forEach(d => d.addEventListener("toggle", () => {
     if (d.open) expanded.add(d.dataset.topic); else expanded.delete(d.dataset.topic);
   }));
@@ -301,6 +306,14 @@ function render() {
       if (parent.tagName === "DETAILS") parent.open = true;
     pendingSection = null;
     target.scrollIntoView({ block: "start" }); target.focus({ preventScroll: true });
+  }
+  if (view === "companies" && location.hash.split("/")[3]) {
+    const target = document.getElementById(location.hash.split("/")[3]);
+    if (target) {
+      for (let parent = target.parentElement; parent; parent = parent.parentElement)
+        if (parent.tagName === "DETAILS") parent.open = true;
+      target.scrollIntoView({ block: "start" }); target.focus({ preventScroll: true });
+    }
   }
 }
 function openDialog(title, body, className = "") {
@@ -341,6 +354,8 @@ function editProblem(id = null) {
     <div><label>Total recorded time</label><p>${id ? fmtMinutes(minutesFor(state, id)) : "0m"}</p><small>Earlier time + dated session logs. Leave unknown history blank.</small></div>
     ${reveal ? field("Algorithm pattern", "pattern", p.pattern) + field("Time complexity", "timeComplexity", p.timeComplexity)
       + field("Space complexity", "spaceComplexity", p.spaceComplexity)
+      + textArea("My solution (shared with company prep)", "solution", p.solution || "")
+      + textArea("Follow-up questions", "followUps", p.followUps || "")
       + textArea("Mistakes to revisit", "mistakes", p.mistakes) : ""}
     <label class="check wide"><input type="checkbox" name="assistanceKnown"${p.assistanceKnown ? " checked" : ""}> Assistance was used (even if its level was not recorded)</label>
     <label class="check"><input type="checkbox" name="reviewRequired"${p.reviewRequired ? " checked" : ""}> Review required</label>
@@ -508,6 +523,7 @@ document.addEventListener("submit", event => {
     for (const key of ["priority", "independence", "understanding", "started", "completed", "nextReview"]) p[key] = val(key) || null;
     p.attempts = optionalNumber("attempts"); p.historicalMinutes = optionalNumber("historicalMinutes");
     if (f.has("pattern")) for (const key of ["pattern", "notes", "mistakes", "timeComplexity", "spaceComplexity"]) p[key] = val(key);
+    for (const key of ["solution", "followUps"]) if (f.has(key) && (val(key) || p[key] !== undefined)) p[key] = val(key);
     p.assistanceKnown = f.has("assistanceKnown");
     p.reviewRequired = f.has("reviewRequired") || p.status === "REVIEW";
     p.masteryChecks = [0, 1, 2, 3].map(i => f.has(`mastery-${i}`));
@@ -517,7 +533,7 @@ document.addEventListener("submit", event => {
     }
     if (p.status !== "TODO" && p.independence === "Not Attempted") p.independence = null;
     if (!p.reviewRequired) p.nextReview = null;
-    if (isNew) s.problems.push(p);
+    if (isNew) { s.problems.push(p); linkNewCurriculumProblem(s, p); }
   });
   if (formId === "review-form") success = mutate(s => {
     const date = val("date");
@@ -543,6 +559,7 @@ document.addEventListener("submit", event => {
     s.settings.dailyMinutes = Number(val("dailyMinutes"));
     s.settings.intervals = val("intervals").split(",").map(x => Number(x.trim()));
     for (const p of s.problems) p.reviewStage = Math.min(p.reviewStage, s.settings.intervals.length - 1);
+    for (const p of s.companyPrep?.tasks || []) p.reviewStage = Math.min(p.reviewStage, s.settings.intervals.length - 1);
   });
   if (success) { $("#editor").close(); toast("Saved on this device."); }
 });
@@ -553,6 +570,7 @@ $("#import-file").addEventListener("change", async event => {
     if (file.size > 10 * 1024 * 1024) throw new Error("Choose a JSON file smaller than 10 MB.");
     const candidate = validateState(JSON.parse(await file.text()));
     if (candidate.documents === undefined && state.documents) candidate.documents = structuredClone(state.documents);
+    if (candidate.companyPrep === undefined && state.companyPrep) candidate.companyPrep = structuredClone(state.companyPrep);
     if (!confirm(`Replace this browser's workspace with ${candidate.problems.length} problems from this backup?${syncEngine ? " This change will also sync to connected devices." : ""}`)) return;
     persist(candidate, true); render(); toast(syncEngine ? "Backup imported. Sync scheduled." : "Backup imported. Other devices are unchanged.");
   } catch (error) { toast(`Import failed: ${error.message}`); }
@@ -598,9 +616,13 @@ async function initialize() {
   render();
 }
 window.addEventListener("online", () => syncEngine?.schedule(0));
-window.addEventListener("hashchange", () => { readRoute(); render(); });
+window.addEventListener("hashchange", () => {
+  readRoute(); render();
+  if (view === "companies" && !location.hash.split("/")[3]) window.scrollTo({ top: 0 });
+});
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") syncEngine?.schedule(0);
 });
 $("#editor").addEventListener("close", () => syncEngine?.schedule());
+const companyUI = createCompanyUI({ state: () => state, mutate, dialog: openDialog, close: () => $("#editor").close(), toast, download, render });
 await initialize();

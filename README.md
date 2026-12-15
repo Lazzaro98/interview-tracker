@@ -23,6 +23,44 @@ curriculum contains 100 LeetCode problems across 14 ordered topics.
   guides and personal reminders are tucked away, but remain searchable.
   Readers open one section at a time; deep links reveal their target automatically.
   Guides containing solutions remain locked until their linked problems are attempted.
+- **Company Interview Prep** separates our interviews, internet reports, and suggested
+  practice. Profiles include interview rounds, dates, research sources, experiences,
+  Markdown notes, preparation plans and readiness summaries. The mobile menu wraps
+  into a two-column layout rather than scrolling sideways.
+
+## Company preparation
+
+Company information lives in the optional `companyPrep` field of the same private,
+synced workspace. Public site assets contain no company research or interview history.
+LeetCode questions already in the curriculum reference that exact progress record;
+other company questions use shared custom tasks. Removing a company only removes its
+context. Removing a linked curriculum problem preserves its work as a custom task.
+Adding that LeetCode task back to the curriculum promotes its existing progress.
+Completion/mastery, attempts, time, solutions and review intervals use the same rules.
+
+Multi-part problems have independent task records grouped under a parent title.
+Company notes, wording, sources and provenance stay separate from shared progress.
+Reliability labels are explicit assessments, not automatic vote counts. Reposts can
+share an original report ID; adding another URL never upgrades reliability.
+Suggested practice is excluded from reported-question counts. Readiness is a
+completion measure, not a prediction of interview performance.
+
+Use **Import research** to download a JSON template, paste an AI research result,
+or upload a company export. Questions accept `parts` for multi-part exercises.
+A plain `summary` or **Import research summary** saves Markdown as internet research;
+it does not invent questions or turn research into a firsthand interview.
+Dates, roles and source URLs can remain blank.
+
+Company JSON exports include custom tasks, linked curriculum snapshots, time logs,
+and attached Markdown guides. Imports keep existing shared progress rather than
+overwriting it; importing an already-present company ID is rejected. Use the main
+JSON backup/restore for an exact full-workspace restore. Legacy backups without
+companies retain the current company workspace. Company notes also export as Markdown.
+
+Logos and architecture diagrams accept PNG/JPEG/WebP uploads up to 100 KB each.
+They stay in the private workspace; missing logos use clearly labeled initials.
+The existing 900 KB total sync limit still applies. Prefer small diagrams or links
+in Markdown. No external image hosts receive private data.
 
 ## Updating the study library
 

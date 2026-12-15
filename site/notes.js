@@ -32,6 +32,7 @@ export function canRead(doc, state) {
   });
 }
 export function allNotes(state) {
+  const companyDocuments = new Set((state.companyPrep?.companies || []).flatMap(c => c.documentIds));
   const quick = state.problems.filter(p => attempted(p) && (p.notes.trim() || p.mistakes.trim())).map(p => ({
     id: `problem-${p.id}`, title: `${p.title} · Quick notes`, topicId: p.topicId, source: "Problem notes",
     links: [{ problemId: p.id, heading: "" }],
@@ -39,11 +40,11 @@ export function allNotes(state) {
       p.timeComplexity && `## Time complexity\n\n${p.timeComplexity}`,
       p.spaceComplexity && `## Space complexity\n\n${p.spaceComplexity}`].filter(Boolean).join("\n\n")
   }));
-  return [...(state.documents || []), ...quick];
+  return [...(state.documents || []).filter(d => !companyDocuments.has(d.id)), ...quick];
 }
 
 // Only this small Markdown subset emits HTML. Raw HTML and unsafe URLs stay text.
-export function renderMarkdown(markdown, docId, { skipTitle = false, foldSections = false } = {}) {
+export function renderMarkdown(markdown, docId, { skipTitle = false, foldSections = false, sectionUrl = noteUrl } = {}) {
   const e = escapeHtml, sections = headings(markdown), byLine = new Map(sections.map(h => [h.line, h]));
   const inline = (text, depth = 0) => {
     if (depth > 8) return e(text);
@@ -55,7 +56,7 @@ export function renderMarkdown(markdown, docId, { skipTitle = false, foldSection
       else if (match[2] !== undefined) {
         const url = match[3].replace(/^<|>$/g, "").trim(), label = inline(match[2], depth + 1);
         const target = url.startsWith("#") && sections.find(h => h.id.slice(8) === url.slice(1));
-        if (target) html += `<a href="${e(noteUrl(docId, target.id))}">${label}</a>`;
+        if (target) html += `<a href="${e(sectionUrl(docId, target.id))}">${label}</a>`;
         else if (/^https?:\/\/[^\s]+$/i.test(url)) html += `<a href="${e(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
         else html += `<span class="local-reference">${label}</span>`;
       } else if (match[4] !== undefined) html += `<strong>${inline(match[4], depth + 1)}</strong>`;
