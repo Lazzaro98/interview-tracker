@@ -22,6 +22,9 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch();
 try {
   const state = freshState(); state.companyPrep = emptyPrep();
+  for (const p of state.problems.filter(p => p.topicId === "topic-1").slice(0, 6)) {
+    p.status = "DONE"; p.independence = null;
+  }
   const first = companyDefaults("Example AI"), second = companyDefaults("Other Company");
   state.companyPrep.companies.push(first, second);
   for (const c of [first, second]) addQuestion(state, c, { title: "LRU Cache", leetcodeId: 146, priority: "High" });
@@ -35,17 +38,63 @@ try {
   page.on("pageerror", error => errors.push(error.message));
   page.on("dialog", dialog => dialog.accept());
   const data = () => page.evaluate(() => JSON.parse(localStorage.getItem("interview-atlas-v1")));
+  const navigate = async view => {
+    const button = page.locator(`nav [data-view="${view}"]`);
+    if (!await button.isVisible()) await page.locator("#menu-toggle").click();
+    await button.click();
+  };
   const openAll = () => page.locator("#editor details").evaluateAll(elements => elements.forEach(el => el.open = true));
   const save = async name => { await page.locator("#editor").getByRole("button", { name, exact: true }).click(); await page.locator("#editor[open]").waitFor({ state: "hidden" }); };
   await page.goto(base + "/#companies");
   await page.getByRole("heading", { name: "Company Interview Prep", exact: true }).waitFor();
   for (const width of [320, 390, 768]) {
     await page.setViewportSize({ width, height: 844 });
+    if (width <= 760) {
+      assert.equal(await page.locator("#navigation").isVisible(), false);
+      await page.locator("#menu-toggle").click();
+    }
     assert(await page.locator("#navigation").evaluate(el => el.scrollWidth <= el.clientWidth), "Main menu must not scroll sideways");
     for (const button of await page.locator("#navigation button").all()) assert(await button.isVisible());
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    if (width <= 760) {
+      await page.keyboard.press("Escape");
+      assert.equal(await page.locator("#menu-toggle").getAttribute("aria-expanded"), "false");
+      assert.equal(await page.evaluate(() => document.activeElement.id), "menu-toggle");
+    }
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  await navigate("curriculum");
+  await page.getByRole("heading", { name: "Practice", exact: true }).waitFor();
+  assert.equal(await page.locator("#menu-toggle").getAttribute("aria-expanded"), "false");
+  assert.equal(await page.locator("#menu-current").innerText(), "Practice");
+  const bar = page.locator('[data-topic="topic-1"] > summary progress');
+  assert(await bar.isVisible(), "Topic progress is visible on phones");
+  assert.equal(await bar.getAttribute("value"), "6");
+  assert.equal(await bar.getAttribute("max"), "7");
+  if (!await page.locator('[data-topic="topic-1"]').evaluate(el => el.open))
+    await page.locator('[data-topic="topic-1"] > summary').click();
+  const row = page.locator('[data-topic="topic-1"] .problem-list tbody tr').first();
+  assert.notEqual(await row.locator(".difficulty-label").evaluate(el => getComputedStyle(el).color),
+    await row.locator(".badge.done").evaluate(el => getComputedStyle(el).color));
+  await page.setViewportSize({ width: 320, height: 844 });
+  assert(await page.locator('[data-topic="topic-1"] .table-scroll').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  assert(await bar.isVisible());
+  await page.locator('[data-edit="560"]').click();
+  await page.locator(".problem-statement").waitFor();
+  assert((await page.locator(".problem-statement").innerText()).includes("negativne brojeve"));
+  assert(!/prefix|hash|sliding/i.test(await page.locator(".problem-statement").innerText()));
+  await openAll();
+  await page.locator('#problem-form [name="description"]').fill("My statement <img src=x onerror=alert(1)>");
+  await save("Save problem");
+  await page.locator('[data-edit="560"]').click();
+  assert((await page.locator(".problem-statement").innerText()).includes("My statement"));
+  assert.equal(await page.locator(".problem-statement img").count(), 0);
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  await page.locator("#menu-toggle").click();
+  await page.locator("#save-state").click();
+  assert.equal(await page.locator("#menu-toggle").getAttribute("aria-expanded"), "false");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await navigate("companies");
   await page.getByRole("button", { name: "+ Add company", exact: true }).click();
   await page.locator("#company-profile [name=name]").fill("New Company");
   await page.locator("#company-profile [name=role]").fill("Engineer");
@@ -78,7 +127,7 @@ try {
   p = (await data()).problems.find(p => p.id === 146);
   assert.equal(p.understanding, "Understood"); assert.equal(p.reviews.length, 1);
   assert.equal((await data()).sessions.find(x => x.problemId === 146).minutes, 12);
-  await page.locator('nav [data-view=curriculum]').click();
+  await navigate("curriculum");
   await page.locator("#search").fill("146");
   await page.locator("[data-edit='146']").first().click();
   await openAll();
@@ -180,7 +229,7 @@ try {
   saved = await data();
   assert(saved.companyPrep.companies.some(c => c.id === first.id));
   validateState(saved);
-  await page.locator('nav [data-view=data]').click();
+  await navigate("data");
   await page.locator("#import-file").setInputFiles({ name: "legacy.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(freshState())) });
   await page.getByText("Backup imported. Other devices are unchanged.", { exact: true }).waitFor();
   assert.deepEqual((await data()).companyPrep, saved.companyPrep);

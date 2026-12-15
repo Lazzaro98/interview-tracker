@@ -61,7 +61,7 @@ export function createCompanyUI({ state: read, mutate, dialog, close, toast, dow
     return `<article class="company-question"><div><small>${e(c.name)}${q.group ? ` · ${e(q.group)}` : ""}</small>
       <h3>${button("question", t.title, q.id, `data-company="${e(c.id)}"`)}</h3>
       <div class="company-tags">${tag(q.provenance)}${tag(q.category)}${tag(t.status)}${tag(q.priority + " priority")}</div>
-      <small>${e(q.reliability)}${q.curriculumId !== null ? ` · Linked to curriculum #${q.curriculumId}` : ""}</small></div>
+      <small>${e(q.reliability)}${q.curriculumId !== null ? ` · Linked to Practice #${q.curriculumId}` : ""}</small></div>
       ${button("review", "Review", q.id, `data-company="${e(c.id)}"`)}</article>`;
   }).join("")}</div>` : `<p class="empty">No matching questions.</p>`;
   function questionFilters(s, entries, fixedCompany = false, fixedCategory = false) {
@@ -170,7 +170,7 @@ export function createCompanyUI({ state: read, mutate, dialog, close, toast, dow
     const s = read(), t = q && getTask(s, q), meta = q || { ...questionDefaults(), category };
     const p = t || { title: "", difficulty: "Unknown", pattern: "", description: "", leetcodeId: null, leetcodeUrl: "", followUps: "" };
     edit(c, q ? p.title : "Add company question", form("question", q?.id || "", `
-      ${q ? `<div class="company-tags">${tag(meta.provenance)}${tag(meta.reliability)}</div>${meta.curriculumId !== null ? `<div class="notice info">Shared with curriculum #${meta.curriculumId}. Status, notes, solution, attempts and review history update the same record.</div>` : ""}
+      ${q ? `<div class="company-tags">${tag(meta.provenance)}${tag(meta.reliability)}</div>${meta.curriculumId !== null ? `<div class="notice info">Shared with Practice #${meta.curriculumId}. Status, notes, solution, attempts and review history update the same record.</div>` : ""}
       ${(meta.curriculumId !== null ? t.url : t.leetcodeUrl) ? `<a href="${e(meta.curriculumId !== null ? t.url : t.leetcodeUrl)}" target="_blank" rel="noopener noreferrer">Open on LeetCode ↗</a>` : ""}
       ${meta.group ? `<p>Multi-part problem: ${e(meta.group)}</p>` : ""}` : ""}
       <div class="form-grid">${field("Title", "title", p.title, "text", "required")}${select("Category", "category", CATEGORIES, meta.category)}
@@ -234,7 +234,7 @@ export function createCompanyUI({ state: read, mutate, dialog, close, toast, dow
       if (action === "source-remove") return control.closest(".source-row").remove();
       if (action === "company-add") return companyEditor();
       if (action === "company-edit") return companyEditor(companies().find(x => x.id === id));
-      if (action === "company-delete" && confirm("Remove this company? Shared curriculum and task progress will be preserved.")) {
+      if (action === "company-delete" && confirm("Remove this company? Shared practice and task progress will be preserved.")) {
         if (update(s => s.companyPrep.companies = s.companyPrep.companies.filter(x => x.id !== id))) { close(); location.hash = "companies"; } return;
       }
       if (action === "question") return questionEditor(c, c.questions.find(x => x.id === id));

@@ -25,8 +25,13 @@ curriculum contains 100 LeetCode problems across 14 ordered topics.
   Guides containing solutions remain locked until their linked problems are attempted.
 - **Company Interview Prep** separates our interviews, internet reports, and suggested
   practice. Profiles include interview rounds, dates, research sources, experiences,
-  Markdown notes, preparation plans and readiness summaries. The mobile menu wraps
-  into a two-column layout rather than scrolling sideways.
+  Markdown notes, preparation plans and readiness summaries. Mobile navigation uses
+  a compact current-page button and an accessible dropdown, without sideways scrolling.
+- **Practice** (the existing `#curriculum` link remains valid) shows topic progress on
+  phones too. Neutral difficulty labels are visually separate from colored status
+  badges. Each built-in problem has an original, spoiler-free restatement, not a
+  copied LeetCode statement; exact limits remain available through the original link.
+  User-edited descriptions take precedence and stay in the normal private backup/sync.
 
 ## Company preparation
 

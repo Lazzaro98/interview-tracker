@@ -4,6 +4,16 @@ import { freshState } from "../site/curriculum.js";
 import { validateState } from "../site/model.js";
 import { mergeStates } from "../site/sync.js";
 import { headings, renderMarkdown, sectionFor, canRead, allNotes, noteKind } from "../site/notes.js";
+import { statementFor, descriptionFor } from "../site/statements.js";
+
+test("practice descriptions cover the plan without overwriting personal descriptions or exposing LC 560's solution", () => {
+  for (const p of freshState().problems) assert(statementFor(p.id), `Missing description for ${p.id}`);
+  const p = freshState().problems[0];
+  p.description = "My edited statement";
+  assert.deepEqual(descriptionFor(p), { text: p.description, example: null, custom: true });
+  assert.equal(descriptionFor({ id: 999999 }).text, "");
+  assert(!/prefix|hash|map|sliding|frequency|```/i.test(statementFor(560)));
+});
 
 const document = () => ({ id: "doc-example", title: "Search notes", topicId: "topic-4", source: "Binary Search.md",
   markdown: "# Search\n\n## Boundaries\n\nKeep the candidate.\n\n## Boundaries\n\nA second example.",

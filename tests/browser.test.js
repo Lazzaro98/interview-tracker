@@ -7,6 +7,11 @@ import assert from "node:assert/strict";
 import { freshState } from "../site/curriculum.js";
 import { statistics, today, addDays, validateState } from "../site/model.js";
 import { companyDefaults, emptyPrep, addQuestion } from "../site/companies.js";
+async function navigatePage(page, view) {
+  const button = page.locator(`nav [data-view="${view}"]`);
+  if (!await button.isVisible()) await page.locator("#menu-toggle").click();
+  await button.click();
+}
 
 const root = fileURLToPath(new URL("../site/", import.meta.url));
 const privateDir = process.env.TRACKER_PRIVATE_DIR;
@@ -33,7 +38,7 @@ try {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("dialog", dialog => dialog.accept());
-  const navigate = async view => page.locator(`nav [data-view="${view}"]`).click();
+  const navigate = view => navigatePage(page, view);
   const data = () => page.evaluate(() => JSON.parse(localStorage.getItem("interview-atlas-v1")));
   const edit = async id => {
     await navigate("curriculum");
@@ -199,7 +204,7 @@ try {
   await anonymous.reload();
   await anonymous.getByText(/Stored data could not be loaded safely/).waitFor();
   assert.equal(await anonymous.evaluate(() => localStorage.getItem("interview-atlas-v1")), "{broken");
-  await anonymous.locator('nav [data-view="data"]').click();
+  await navigatePage(anonymous, "data");
   assert(await anonymous.getByRole("button", { name: "Download damaged stored data" }).isVisible());
 
   // A stale tab must not overwrite newer progress from another tab.
@@ -259,10 +264,10 @@ try {
   };
   for (const width of [320, 390, 768]) {
     await notebook.setViewportSize({ width, height: 844 });
-    await notebook.locator('nav [data-view="overview"]').click(); await assertReviewLayout();
-    await notebook.locator('nav [data-view="reviews"]').click(); await assertReviewLayout();
+    await navigatePage(notebook, "overview"); await assertReviewLayout();
+    await navigatePage(notebook, "reviews"); await assertReviewLayout();
   }
-  await notebook.locator('nav [data-view="curriculum"]').click();
+  await navigatePage(notebook, "curriculum");
   await notebook.locator("#search").fill("33");
   await notebook.locator('[data-edit="33"]').first().click();
   assert(await notebook.locator('.linked-notes a[href="#notes/doc-reference-search"]').isVisible());
@@ -312,7 +317,7 @@ try {
   await notebook.locator('a.note-card[href="#notes/doc-interview"]').click();
   await notebook.getByText("My private preparation.", { exact: true }).waitFor();
   assert(await notebook.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-  await notebook.locator('nav [data-view="data"]').click();
+  await navigatePage(notebook, "data");
   notebook.once("dialog", dialog => dialog.accept());
   await notebook.locator("#import-file").setInputFiles({ name: "legacy.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture)) });
   await notebook.getByText("Backup imported. Other devices are unchanged.", { exact: true }).waitFor();
@@ -353,7 +358,7 @@ try {
     p.on("pageerror", error => errors.push(error.message));
     p.on("dialog", dialog => dialog.accept());
     await p.goto(base);
-    await p.locator('nav [data-view="data"]').click();
+    await navigatePage(p, "data");
     await p.locator('[name="token"]').fill("github_pat_test_only");
     if (remember) await p.locator('[name="remember"]').check();
     await p.getByRole("button", { name: "Connect sync", exact: true }).click();
@@ -372,7 +377,7 @@ try {
   const desktop = await connect(false), phone = await connect(true);
   assert.equal(writes, 0, "Connecting an empty device must not erase cloud progress");
   const changeNotes = async (p, text) => {
-    await p.locator('nav [data-view="curriculum"]').click();
+    await navigatePage(p, "curriculum");
     await p.locator("#search").fill(String(firstId));
     await p.locator(`[data-edit="${firstId}"]`).first().click();
     await p.locator('#editor [name="notes"]').fill(text);
@@ -409,7 +414,7 @@ try {
 
   offline = true;
   await changeNotes(desktop, "Offline computer update");
-  await desktop.locator('nav [data-view="data"]').click();
+  await navigatePage(desktop, "data");
   await desktop.getByRole("button", { name: "Sync now", exact: true }).click();
   await desktop.locator("#sync-detail").filter({ hasText: /unavailable/ }).waitFor();
   assert.equal(cloud.problems[0].notes, "Automatic computer update");
@@ -419,7 +424,7 @@ try {
   await desktop.evaluate(() => window.dispatchEvent(new Event("online")));
   await desktop.locator("#sync-status").filter({ hasText: /^Synced/ }).waitFor();
   assert.equal(cloud.problems[0].notes, "Offline computer update");
-  await phone.locator('nav [data-view="data"]').click();
+  await navigatePage(phone, "data");
   await phone.evaluate(() => window.dispatchEvent(new Event("online")));
   await phone.locator("#sync-conflict:not([hidden])").waitFor();
   assert(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));

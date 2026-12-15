@@ -1,6 +1,7 @@
 import { freshState, problemDefaults } from "./curriculum.js";
 import { createCompanyUI } from "./company-ui.js";
 import { linkNewCurriculumProblem } from "./companies.js";
+import { descriptionFor } from "./statements.js";
 import { GitHubStore, SyncEngine, SYNC_REPO } from "./sync.js";
 import { allNotes, canRead, headings, noteKind, noteUrl, renderMarkdown, sectionFor } from "./notes.js";
 import { STATUSES, INDEPENDENCE, UNDERSTANDING, completed, attempted, today, addDays,
@@ -81,7 +82,7 @@ const option = (value, selected, label = value) => `<option value="${e(value)}"$
 const choices = (items, value, unknown = false) => (unknown ? option("", value ?? "", "Not recorded") : "") + items.map(x => option(x, value)).join("");
 const topicOptions = value => state.topics.map(t => option(t.id, value, t.name)).join("");
 const badge = (s, cls = s.toLowerCase().replaceAll(" ", "-")) => `<span class="badge ${e(cls)}">${e(s)}</span>`;
-const diff = p => badge({ E: "Easy", M: "Medium", H: "Hard" }[p.difficulty]);
+const diff = p => `<span class="difficulty-label"><span class="difficulty-bars" aria-hidden="true">${[0, 1, 2].map(i => `<i${i <= ["E", "M", "H"].indexOf(p.difficulty) ? ' class="filled"' : ""}></i>`).join("")}</span>${e({ E: "Easy", M: "Medium", H: "Hard" }[p.difficulty])}</span>`;
 const percent = (n, d) => d ? Math.round(n / d * 100) : 0;
 const fmtMinutes = n => n >= 60 ? `${Math.floor(n / 60)}h ${n % 60}m` : `${n}m`;
 const field = (label, name, value = "", type = "text", extra = "") => `<label>${e(label)}<input name="${name}" type="${type}" value="${e(value)}" ${extra}></label>`;
@@ -121,7 +122,7 @@ function overview() {
     + `<div class="grid metrics overview-metrics">${metric("Completion", `${percent(stats.done, stats.total)}%`, `${stats.done} of ${stats.total} problems`)}
     ${metric("Mastery", `${percent(stats.mastered, stats.total)}%`, `${stats.mastered} mastered`)}
     ${metric("To revisit", due.length, "Ready for another try")}</div>
-    ${topic ? `<section class="card focus-progress"><div class="section-heading"><h2>Current topic</h2><button class="ghost" data-view="curriculum">View curriculum →</button></div>${progress(topic.name, state.problems.filter(p => p.topicId === topic.id && completed(p)).length, state.problems.filter(p => p.topicId === topic.id).length)}</section>` : ""}
+    ${topic ? `<section class="card focus-progress"><div class="section-heading"><h2>Current topic</h2><button class="ghost" data-view="curriculum">Open practice →</button></div>${progress(topic.name, state.problems.filter(p => p.topicId === topic.id && completed(p)).length, state.problems.filter(p => p.topicId === topic.id).length)}</section>` : ""}
     <section class="card"><div class="section-heading"><h2>Up for review</h2><button class="ghost" data-view="reviews">All reviews →</button></div>
     ${due.length ? due.slice(0, 3).map(p => `<div class="review-row"><div class="review-info"><button class="ghost" data-edit="${p.id}">${e(p.title)}</button><small>${diff(p)} ${p.nextReview ? `Due ${e(p.nextReview)}` : "Ready to revisit"}</small></div><button class="review-action" data-review="${p.id}">Record review</button></div>`).join("") : `<p class="muted">You're all caught up.</p>`}</section>
     <section class="card notes-shortcut space"><div><h2>Your study notes</h2><p class="muted">Explanations, mistakes, and reminders — together.</p></div><button data-view="notes">Open library →</button></section>
@@ -138,7 +139,7 @@ function overview() {
       return progress({ E: "Easy", M: "Medium", H: "Hard" }[d], items.filter(completed).length, items.length,
         `${items.filter(p => p.understanding === "Mastered").length} mastered`);
     }).join("")}</section></div>
-    <div class="grid two-col space"><section class="card"><h2>Your curriculum</h2>${state.topics.map(t => {
+    <div class="grid two-col space"><section class="card"><h2>Your practice topics</h2>${state.topics.map(t => {
       const items = state.problems.filter(p => p.topicId === t.id);
       return progress(t.name, items.filter(completed).length, items.length);
     }).join("")}</section><section class="card"><h2>Daily activity</h2><p class="muted">Actual study minutes, not estimated effort.</p>${activityChart(stats.activity)}
@@ -161,19 +162,19 @@ function filteredProblems() {
 }
 function curriculum() {
   const items = filteredProblems();
-  return heading("Curriculum", `${items.length} problems. Your pace.`, `<button data-action="add-problem">+ Add problem</button>`)
+  return heading("Practice", `${items.length} problems. One topic at a time.`, `<button data-action="add-problem">+ Add problem</button>`)
     + `<div class="search-filters"><label>Search<input id="search" value="${e(filters.text)}" placeholder="Problem name or LeetCode ID"></label>
     <label>Status<select data-filter="status">${option("", filters.status, "All statuses")}${choices(STATUSES, filters.status)}</select></label></div>
     <details class="disclosure filter-options"${filters.topic || filters.difficulty || filters.sort !== "curriculum" ? " open" : ""}><summary>More filters</summary><div class="filters disclosure-body">
     <label>Topic<select data-filter="topic">${option("", filters.topic, "All topics")}${topicOptions(filters.topic)}</select></label>
     <label>Difficulty<select data-filter="difficulty">${option("", filters.difficulty, "All levels")}${["E", "M", "H"].map(x => option(x, filters.difficulty, { E: "Easy", M: "Medium", H: "Hard" }[x])).join("")}</select></label>
-    <label>Sort within topic<select data-filter="sort">${["curriculum", "title", "difficulty", "status", "priority"].map(x => option(x, filters.sort, x[0].toUpperCase() + x.slice(1))).join("")}</select></label></div></details>`
+    <label>Sort within topic<select data-filter="sort">${["curriculum", "title", "difficulty", "status", "priority"].map(x => option(x, filters.sort, x === "curriculum" ? "Recommended order" : x[0].toUpperCase() + x.slice(1))).join("")}</select></label></div></details>`
     + state.topics.map((t, index) => {
       const rows = items.filter(p => p.topicId === t.id);
       if (!rows.length) return "";
       const all = state.problems.filter(p => p.topicId === t.id), done = all.filter(completed).length;
       const open = expanded.has(t.id) || !!filters.text;
-      return `<details class="topic" data-topic="${t.id}"${open ? " open" : ""}><summary><span class="muted">${String(index + 1).padStart(2, "0")}</span><span class="topic-name"><strong>${e(t.name)}</strong><small>${done}/${all.length} complete</small></span><progress aria-label="${e(t.name)} completion" max="${all.length || 1}" value="${done}"></progress></summary>
+      return `<details class="topic" data-topic="${t.id}"${open ? " open" : ""}><summary><span class="muted topic-number">${String(index + 1).padStart(2, "0")}</span><span class="topic-name"><strong>${e(t.name)}</strong></span><span class="topic-completion"><span><small>${done}/${all.length} complete</small><small>${percent(done, all.length)}%</small></span><progress aria-label="${e(t.name)} completion" max="${all.length || 1}" value="${done}"></progress></span></summary>
       <div class="topic-body">
       ${t.theory.length ? `<details class="topic-theory"><summary>Theory to revisit before this topic</summary><ul>${t.theory.map(x => `<li>${e(x)}</li>`).join("")}</ul></details>` : ""}
       <div class="table-scroll"><table class="problem-list"><thead><tr><th>Problem</th><th>Difficulty</th><th>Status</th></tr></thead><tbody>${rows.map(p => `<tr><td class="name"><button data-edit="${p.id}">${p.id}. ${e(p.title)}</button>${p.group ? `<small>${e(p.group)}</small>` : ""}</td><td>${diff(p)}</td><td>${badge(p.status)}</td></tr>`).join("")}</tbody></table></div>
@@ -183,7 +184,7 @@ function curriculum() {
 }
 function reviews() {
   const queue = state.problems.filter(p => p.reviewRequired).sort((a, b) => (a.nextReview || "").localeCompare(b.nextReview || ""));
-  return heading("Review queue", "Rebuild the skill without the hint. A failed recall is useful feedback.", `<button data-view="curriculum">Add from curriculum</button>`)
+  return heading("Review queue", "Rebuild the skill without the hint. A failed recall is useful feedback.", `<button data-view="curriculum">Add from practice</button>`)
     + `<div class="notice info">Intervals: ${state.settings.intervals.join(" → ")} days. Again resets to the first interval; Hard keeps the stage; Good advances one; Easy advances two. Mastery is never awarded automatically.</div>
     <section class="card">${queue.length ? queue.map(p => `<div class="review-row"><div class="review-info"><button class="ghost" data-edit="${p.id}">${p.id}. ${e(p.title)}</button><small>${badge(p.status)} ${p.nextReview ? `${p.nextReview <= today() ? "Due" : "Scheduled"}: ${p.nextReview}` : "Ready to revisit"} · ${p.reviews.length} review${p.reviews.length === 1 ? "" : "s"}</small></div><button class="review-action" data-review="${p.id}">Record review</button></div>`).join("") : `<div class="empty">Your queue is clear. Add a problem through its detail panel.</div>`}</section>`;
 }
@@ -227,6 +228,7 @@ function notesView() {
     }).join("") + (!filtered.length ? `<div class="empty">${notes.length ? "No matching notes." : "Your reminders will appear here after sync. Quick notes from attempted problems appear here too."}</div>` : "");
 }
 function navigate(nextView, docId = null, section = "") {
+  closeMenu();
   view = nextView; activeNote = docId; pendingSection = section || (docId ? "note-start" : null);
   history.pushState(null, "", docId ? noteUrl(docId, section) : `#${nextView}`);
   render();
@@ -295,6 +297,8 @@ function render() {
     if (b.closest("nav")) b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false");
   });
   $("#review-count").textContent = state.problems.filter(p => p.reviewRequired).length || "";
+  $("#menu-current").textContent = ({ overview: "Overview", curriculum: "Practice", reviews: "Review queue", notes: "Study notes",
+    companies: "Company Interview Prep", planner: "Daily planner", data: "Data & settings" })[view];
   $("#content").innerHTML = (storageBlocked ? `<div class="notice storage-warning">Stored data could not be loaded safely. It has NOT been overwritten. Use Data & settings to export/recover or import a valid backup.</div>` : "")
     + ({ overview, curriculum, reviews, planner, data: dataView, notes: notesView, companies: companyUI.view }[view])();
   document.querySelectorAll("details[data-topic]").forEach(d => d.addEventListener("toggle", () => {
@@ -325,6 +329,7 @@ function editProblem(id = null) {
   editId = id;
   const p = id ? state.problems.find(p => p.id === id) : problemDefaults(1, "", "E", state.topics[0].id);
   const reveal = !id || attempted(p);
+  const description = descriptionFor(p);
   const linkedDocs = reveal ? (state.documents || []).filter(doc => doc.links.some(link => link.problemId === id)
     || (doc.topicId === p.topicId && noteKind(doc) === "reference")) : [];
   const identityFields = `${field("LeetCode ID", "id", id || "", "number", `min="1" required ${id ? "readonly" : ""}`)}
@@ -334,6 +339,11 @@ function editProblem(id = null) {
     ${select("Difficulty", "difficulty", choices(["E", "M", "H"], p.difficulty))}`;
   openDialog(id ? `${p.id}. ${p.title}` : "Add a problem", `
     ${id ? `<div class="problem-meta">${diff(p)}<a href="${e(p.url)}" target="_blank" rel="noopener noreferrer">Open on LeetCode ↗</a></div>` : ""}
+    ${id ? `<details class="problem-statement" open><summary>Problem</summary><div class="note-body">
+      ${description.text ? renderMarkdown(description.text, `problem-${id}`) : `<p>No description added yet. Add one under More details, or open the original problem.</p>`}
+      ${description.example ? `<div class="statement-example"><strong>Example</strong><pre><code>${e(description.example[0])}\nResult: ${e(description.example[1])}</code></pre></div>` : ""}
+      <p class="fine">${description.custom ? "Your saved description." : "Short restatement in our own words, not the original wording. Full constraints are on LeetCode."}</p>
+      </div></details>` : ""}
     ${linkedDocs.length ? `<div class="linked-notes">${linkedDocs.map(doc => `<a href="${e(noteUrl(doc.id, noteKind(doc) === "problem" ? "" : sectionFor(doc, id)))}">${noteKind(doc) === "reference" ? "Topic reference" : "Study notes"} · ${e(doc.title)} →</a>`).join("")}</div>` : ""}
     <form id="problem-form" class="space"><div class="grid">
     ${!id ? `<div class="form-grid">${identityFields}</div>` : ""}
@@ -344,6 +354,7 @@ function editProblem(id = null) {
     <details class="disclosure space" id="problem-details"><summary>More details</summary>
     <div class="disclosure-body"><div class="form-grid">
     ${id ? identityFields : ""}
+    ${textArea("Problem description (optional override)", "description", p.description || "")}
     ${select("Priority", "priority", choices(["High", "Medium", "Low"], p.priority, true))}
     ${select("Independence", "independence", choices(INDEPENDENCE, p.independence, true))}
     ${select("Understanding", "understanding", choices(UNDERSTANDING, p.understanding, true))}
@@ -524,6 +535,7 @@ document.addEventListener("submit", event => {
     p.attempts = optionalNumber("attempts"); p.historicalMinutes = optionalNumber("historicalMinutes");
     if (f.has("pattern")) for (const key of ["pattern", "notes", "mistakes", "timeComplexity", "spaceComplexity"]) p[key] = val(key);
     for (const key of ["solution", "followUps"]) if (f.has(key) && (val(key) || p[key] !== undefined)) p[key] = val(key);
+    if (f.has("description") && (val("description") || p.description !== undefined)) p.description = val("description");
     p.assistanceKnown = f.has("assistanceKnown");
     p.reviewRequired = f.has("reviewRequired") || p.status === "REVIEW";
     p.masteryChecks = [0, 1, 2, 3].map(i => f.has(`mastery-${i}`));
@@ -617,7 +629,7 @@ async function initialize() {
 }
 window.addEventListener("online", () => syncEngine?.schedule(0));
 window.addEventListener("hashchange", () => {
-  readRoute(); render();
+  closeMenu(); readRoute(); render();
   if (view === "companies" && !location.hash.split("/")[3]) window.scrollTo({ top: 0 });
 });
 document.addEventListener("visibilitychange", () => {
@@ -625,4 +637,20 @@ document.addEventListener("visibilitychange", () => {
 });
 $("#editor").addEventListener("close", () => syncEngine?.schedule());
 const companyUI = createCompanyUI({ state: () => state, mutate, dialog: openDialog, close: () => $("#editor").close(), toast, download, render });
+function closeMenu() {
+  $(".sidebar").classList.remove("menu-open");
+  $("#menu-toggle").setAttribute("aria-expanded", "false");
+  $("#menu-toggle").setAttribute("aria-label", "Open navigation");
+}
+$("#menu-toggle").addEventListener("click", () => {
+  const open = $(".sidebar").classList.toggle("menu-open");
+  $("#menu-toggle").setAttribute("aria-expanded", String(open));
+  $("#menu-toggle").setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+});
+document.addEventListener("click", event => { if (!event.target.closest(".sidebar")) closeMenu(); });
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && $(".sidebar").classList.contains("menu-open")) {
+    closeMenu(); $("#menu-toggle").focus();
+  }
+});
 await initialize();

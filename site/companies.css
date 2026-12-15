@@ -28,10 +28,48 @@
 .architecture-diagram{display:block;max-width:100%;max-height:600px;object-fit:contain}
 .import-example{overflow:auto;max-width:100%;font-size:12px}
 #content .company-question p{white-space:pre-wrap;overflow-wrap:anywhere}
+#menu-toggle{display:none}
+.difficulty-label{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:#c3c3ca;white-space:nowrap}
+.difficulty-bars{display:inline-flex;align-items:flex-end;gap:2px;height:12px}
+.difficulty-bars i{display:block;width:3px;height:5px;background:#414147;border-radius:1px}
+.difficulty-bars i:nth-child(2){height:8px}
+.difficulty-bars i:nth-child(3){height:11px}
+.difficulty-bars i.filled{background:#b1b1bc}
+.badge.done{color:#94dfb7;border-color:#315640;background:#1b3026}
+.badge.review{color:#d2baff;border-color:#574270;background:#2c2339}
+.badge.in-progress{color:#a9ceff;border-color:#3c557f;background:#1c2a3d}
+.topic-completion{display:grid;gap:7px;min-width:120px;width:150px}
+.topic-completion>span{display:flex;justify-content:space-between;gap:12px}
+.topic>summary .topic-completion progress{display:block;width:100%;max-width:none;height:5px}
+.problem-statement{border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin:18px 0;background:#171719}
+.problem-statement>summary{cursor:pointer;color:var(--text);font-weight:600}
+.problem-statement[open]>summary{margin-bottom:12px}
+.problem-statement .note-body{font-size:14px;line-height:1.7}
+.problem-statement .note-body p:last-child{margin-bottom:0}
+.statement-example pre{margin:8px 0 14px}
+.problem-editor .dialog-footer{position:sticky;bottom:-28px;background:var(--panel);padding:12px 0 28px}
 @media(max-width:760px){
-  .sidebar nav{display:grid;grid-template-columns:1fr 1fr;overflow:visible;gap:6px}
-  .sidebar nav button{white-space:normal;text-align:center;line-height:1.4;min-height:40px;padding:8px;border-color:var(--border);background:var(--panel)}
-  .sidebar nav button:last-child{grid-column:1/-1}
+  .problem-editor .dialog-footer{bottom:-18px;padding-bottom:18px}
+  .sidebar{position:relative}
+  #menu-toggle{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;background:var(--panel);text-align:left}
+  #menu-current{min-width:0;font-size:14px;font-weight:600}
+  .menu-caption{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+  .menu-caption::after{content:"";width:6px;height:6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg)}
+  .menu-open .menu-caption::after{transform:rotate(225deg)}
+  .sidebar nav{display:none;position:absolute;top:calc(100% - 4px);left:14px;right:14px;z-index:8;grid-template-columns:1fr;overflow:auto;max-height:65vh;gap:3px;padding:8px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:0 16px 35px #0008}
+  .sidebar.menu-open nav{display:grid}
+  .sidebar nav button{white-space:normal;text-align:left;line-height:1.4;min-height:42px;padding:10px 12px;background:transparent;border-color:transparent}
+  .sidebar nav button.active{background:#292d35;border-color:transparent}
+  .topic>summary{flex-wrap:wrap}
+  .topic>summary .topic-name{flex-basis:calc(100% - 80px)}
+  .topic-completion{width:100%;margin-left:30px;margin-top:3px}
+  .topic-number{display:none}
+  .problem-list td.name{min-width:0}
+  .problem-list th,.problem-list td{padding:12px 5px}
+  .problem-list td.name{width:100%;font-size:13px}
+  .problem-list .badge{font-size:10px;padding:3px 6px}
+  .problem-list .difficulty-label{font-size:11px}
+  .problem-list .difficulty-bars{display:none}
   .company-cards,.company-filters{grid-template-columns:1fr}
   .company-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .company-tabs a{text-align:center;padding:10px 6px}
