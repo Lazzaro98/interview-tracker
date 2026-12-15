@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { freshState } from "../site/curriculum.js";
 import { validateState } from "../site/model.js";
 import { mergeStates } from "../site/sync.js";
-import { headings, renderMarkdown, sectionFor, canRead, allNotes } from "../site/notes.js";
+import { headings, renderMarkdown, sectionFor, canRead, allNotes, noteKind } from "../site/notes.js";
 
 const document = () => ({ id: "doc-example", title: "Search notes", topicId: "topic-4", source: "Binary Search.md",
   markdown: "# Search\n\n## Boundaries\n\nKeep the candidate.\n\n## Boundaries\n\nA second example.",
@@ -56,4 +56,27 @@ test("unattempted solutions stay locked and personal quick notes are collected w
   assert.equal(allNotes(state).length, 2);
   assert.equal(allNotes(state)[1].markdown, "Private reminder");
   assert.equal(problem.status, "IN PROGRESS");
+});
+test("revision sections fold without changing deep links or revealing self-check answers", () => {
+  const markdown = "# Notes\n\nShort summary.\n\n## Idea\n\nRemember this.\n\n## Code\n\n```cpp\n## Not a section\n```\n\n## Recall\n\nQuestion?\n\n<details>\n<summary>Answer</summary>\n\nHidden answer.\n</details>";
+  const html = renderMarkdown(markdown, "doc-example", { skipTitle: true, foldSections: true });
+  assert.equal((html.match(/class="note-section"/g) || []).length, 3);
+  assert.equal((html.match(/class="note-section" open/g) || []).length, 1);
+  assert(html.includes('id="section-code"'));
+  assert(html.includes('<details class="note-check">'));
+  assert(html.includes("## Not a section"));
+  assert.equal((html.match(/<details\b/g) || []).length, (html.match(/<\/details>/g) || []).length);
+  assert(html.indexOf("Short summary.") < html.indexOf('class="note-section"'));
+});
+test("document kinds are optional for legacy backups and survive library merges", () => {
+  const base = freshState(), local = structuredClone(base), remote = structuredClone(base);
+  remote.documents = [{ ...document(), kind: "reference", links: [] }];
+  assert.equal(noteKind(document()), "guide");
+  assert.equal(noteKind({ id: "problem-1" }), "quick");
+  assert.equal(noteKind(remote.documents[0]), "reference");
+  assert(canRead(remote.documents[0], base));
+  const merged = mergeStates(base, local, remote);
+  assert.equal(validateState(merged).documents[0].kind, "reference");
+  remote.documents[0].kind = "<script>";
+  assert.throws(() => validateState(remote), /document kind/);
 });

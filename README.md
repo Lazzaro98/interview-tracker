@@ -19,12 +19,14 @@ curriculum contains 100 LeetCode problems across 14 ordered topics.
 - Responsive tablet/mobile layout, no external fonts, analytics, or runtime dependencies.
 - A searchable **Study notes** library, grouped by topic, with exact section links
   from problems, a table of contents, C++ code blocks, tables, and Markdown downloads.
-  Existing personal problem notes appear alongside the full study guides.
+  Short topic references come first, followed by problem notes. Original detailed
+  guides and personal reminders are tucked away, but remain searchable.
+  Readers open one section at a time; deep links reveal their target automatically.
   Guides containing solutions remain locked until their linked problems are attempted.
 
 ## Updating the study library
 
-The five original Markdown guides (including interview preparation) are stored
+The Markdown references, problem notes, and original guides (including interview preparation) are stored
 inside `progress.json` in the **private data repository**, not in the public site.
 Connected devices receive them through normal sync and keep a local offline copy.
 JSON exports include the library; Markdown downloads retain each original document.

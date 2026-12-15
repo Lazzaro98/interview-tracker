@@ -59,6 +59,16 @@ body .badge.done,body .badge.easy{color:#79dcb4;border-color:#345b50}
 .note-check{border:1px solid #3e5066;border-radius:10px;padding:14px 18px;margin:20px 0}
 .note-check>summary{cursor:pointer;color:var(--blue)}
 .note-check[open]>summary{margin-bottom:12px}
+.topic-references{margin-bottom:14px}
+.note-card.note-reference{border-left-color:#79d9b5;background:linear-gradient(110deg,#17332f,var(--panel))}
+.note-archive{margin-top:14px}
+.note-archive .note-cards{padding-bottom:18px}
+.note-related{display:flex;flex-wrap:wrap;gap:10px 20px;margin-bottom:20px;font-size:13px}
+.note-section{border-top:1px solid var(--border);margin-top:16px}
+.note-section>summary{cursor:pointer;padding:18px 0;color:var(--blue)}
+.note-section>summary h2{display:inline;font-size:16px;margin:0;line-height:1.6}
+.note-section-body{padding-bottom:6px}
+.note-section-body>p,.note-section-body>ul,.note-section-body>ol{max-width:80ch}
 .linked-notes{display:grid;gap:8px;background:#192a40;border:1px solid #355275;border-radius:10px;margin-top:18px;padding:12px;font-size:13px}
 .local-reference{color:var(--muted)}
 @media(max-width:760px){.note-cards{grid-template-columns:1fr}.card .review-row{gap:10px}.review-action{padding:10px 9px;font-size:11px}.note-body pre{padding:12px}.note-body code{font-size:12px}.note-body .table-scroll{margin:0 -4px}}

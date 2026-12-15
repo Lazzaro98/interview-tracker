@@ -5,6 +5,7 @@ export const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g,
 const slug = text => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
   .replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "section";
 export const noteUrl = (id, section = "") => `#notes/${encodeURIComponent(id)}${section ? "/" + encodeURIComponent(section) : ""}`;
+export const noteKind = doc => doc.kind || (doc.id.startsWith("problem-") ? "quick" : "guide");
 
 export function headings(markdown) {
   const seen = new Map(), result = [];
@@ -42,7 +43,7 @@ export function allNotes(state) {
 }
 
 // Only this small Markdown subset emits HTML. Raw HTML and unsafe URLs stay text.
-export function renderMarkdown(markdown, docId, { skipTitle = false } = {}) {
+export function renderMarkdown(markdown, docId, { skipTitle = false, foldSections = false } = {}) {
   const e = escapeHtml, sections = headings(markdown), byLine = new Map(sections.map(h => [h.line, h]));
   const inline = (text, depth = 0) => {
     if (depth > 8) return e(text);
@@ -73,7 +74,7 @@ export function renderMarkdown(markdown, docId, { skipTitle = false } = {}) {
   };
   const lines = markdown.replace(/\r\n/g, "\n").split("\n"), out = [];
   const block = line => /^(#{1,6}\s|```|\s*[-*+]\s|\s*\d+\.\s|>|<details>$|<\/details>$|<summary>|---+$)/.test(line);
-  let i = 0, details = 0;
+  let i = 0, details = 0, sectionCount = 0;
   while (i < lines.length) {
     const line = lines[i];
     if (!line.trim()) { i++; continue; }
@@ -84,6 +85,11 @@ export function renderMarkdown(markdown, docId, { skipTitle = false } = {}) {
     }
     if (byLine.has(i)) {
       const h = byLine.get(i), level = Math.max(2, h.level);
+      if (foldSections && h.level === 2 && !details) {
+        if (sectionCount) out.push("</div></details>");
+        out.push(`<details class="note-section"${sectionCount++ === 0 ? " open" : ""}><summary><h2 id="${e(h.id)}" tabindex="-1">${inline(h.text)}</h2></summary><div class="note-section-body">`);
+        i++; continue;
+      }
       out.push(skipTitle && h.level === 1 && h === sections[0]
         ? `<span id="${e(h.id)}"></span>`
         : `<h${level} id="${e(h.id)}" tabindex="-1">${inline(h.text)}</h${level}>`);
@@ -127,5 +133,6 @@ export function renderMarkdown(markdown, docId, { skipTitle = false } = {}) {
     out.push(`<p>${inline(paragraph.join("\n"))}</p>`);
   }
   while (details-- > 0) out.push("</details>");
+  if (sectionCount) out.push("</div></details>");
   return out.join("\n");
 }

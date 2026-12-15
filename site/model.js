@@ -144,6 +144,7 @@ export function validateState(input) {
     for (const doc of s.documents) {
       requireThat(object(doc) && typeof doc.id === "string" && /^doc-[a-z0-9-]+$/.test(doc.id) && !documentIds.has(doc.id), "Invalid document ID.");
       documentIds.add(doc.id);
+      requireThat(doc.kind === undefined || ["reference", "problem", "archive", "guide"].includes(doc.kind), "Invalid document kind.");
       requireThat(safeText(doc.title) && doc.title.trim() && safeText(doc.source)
         && typeof doc.markdown === "string" && doc.markdown.length <= 500000, "Invalid document content.");
       requireThat(doc.topicId === null || topicIds.has(doc.topicId), "Invalid document topic.");

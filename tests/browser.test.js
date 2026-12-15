@@ -231,7 +231,11 @@ try {
     { id: "doc-interview", title: "Interview preparation", topicId: null, source: "Interview Preparation.md",
       links: [], markdown: "# Interview\n\n## Questions\n\nMy private preparation." },
     { id: "doc-locked", title: "Palindrome reminder", topicId: "topic-2", source: "Example.md",
-      links: [{ problemId: 125, heading: "Solution" }], markdown: "# Palindrome\n\n## Solution\n\nNEVER_SHOW_SOLUTION" }
+      links: [{ problemId: 125, heading: "Solution" }], markdown: "# Palindrome\n\n## Solution\n\nNEVER_SHOW_SOLUTION" },
+    { id: "doc-reference-search", title: "Binary Search reference", topicId: "topic-4", kind: "reference",
+      source: "Reference.md", links: [], markdown: "# Reference\n\nA brief introduction.\n\n## Quick revision\n\nKeep an invariant.\n\n## Syntax\n\n```cpp\nint mid = left + (right - left) / 2;\n```\n\n## Recall\n\nWhy does it shrink?\n\n<details>\n<summary>Answer</summary>\n\nRECALL_ANSWER\n</details>" },
+    { id: "doc-archive", title: "Original detailed guide", topicId: "topic-4", kind: "archive",
+      source: "Original.md", links: [], markdown: "# Original\n\n## Earlier work\n\nARCHIVE_SEARCH_TERM" }
   ];
   const notesContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await notesContext.addInitScript(seed => {
@@ -260,10 +264,12 @@ try {
   await notebook.locator('nav [data-view="curriculum"]').click();
   await notebook.locator("#search").fill("33");
   await notebook.locator('[data-edit="33"]').first().click();
-  await notebook.locator('.linked-notes a').click();
+  assert(await notebook.locator('.linked-notes a[href="#notes/doc-reference-search"]').isVisible());
+  await notebook.locator('.linked-notes a[href^="#notes/doc-search/"]').click();
   await notebook.locator("#note-start").waitFor();
   assert.equal(new URL(notebook.url()).hash, "#notes/doc-search/section-rotated-array");
   assert.equal(await notebook.evaluate(() => document.activeElement.id), "section-rotated-array");
+  assert(await notebook.locator("#section-rotated-array").evaluate(el => el.closest("details").open));
   assert.equal(await notebook.locator("#note-start img, #note-start script").count(), 0);
   assert.equal(await notebook.evaluate(() => window.injected), undefined);
   await notebook.reload();
@@ -276,6 +282,24 @@ try {
   await notebook.locator(".note-contents > summary").click();
   await notebook.locator('.note-contents a[href$="section-boundaries"]').click();
   await notebook.waitForFunction(() => document.activeElement.id === "section-boundaries");
+  await notebook.getByRole("button", { name: "Back to library", exact: true }).click();
+  assert.equal(await notebook.locator('a[href="#notes/doc-archive"]').isVisible(), false);
+  await notebook.locator("#notes-search").fill("ARCHIVE_SEARCH_TERM");
+  assert(await notebook.locator('a[href="#notes/doc-archive"]').isVisible(), "Search reveals archived matches");
+  await notebook.locator("#notes-search").fill("");
+  await notebook.locator('a.note-card[href="#notes/doc-reference-search"]').click();
+  await notebook.getByText("A brief introduction.", { exact: true }).waitFor();
+  assert.equal(await notebook.locator(".note-section[open]").count(), 1);
+  assert.equal(await notebook.locator(".note-section pre").isVisible(), false);
+  await notebook.locator(".note-section > summary").filter({ hasText: "Recall" }).click();
+  assert.equal(await notebook.getByText("RECALL_ANSWER", { exact: true }).isVisible(), false);
+  await notebook.locator(".note-check > summary").click();
+  assert(await notebook.getByText("RECALL_ANSWER", { exact: true }).isVisible());
+  await notebook.locator(".note-section > summary").filter({ hasText: "Syntax" }).click();
+  for (const width of [320, 390, 768]) {
+    await notebook.setViewportSize({ width, height: 844 });
+    assert(await notebook.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `Notes overflow at ${width}px`);
+  }
   await notebook.getByRole("button", { name: "Back to library", exact: true }).click();
   await notebook.locator("#notes-search").fill("Searchable reminder");
   assert.equal(await notebook.locator(".note-card").count(), 1);
@@ -362,7 +386,7 @@ try {
   cloud.documents = librarySeed.documents;
   revision++;
   await phone.evaluate(() => window.dispatchEvent(new Event("online")));
-  await phone.waitForFunction(() => JSON.parse(localStorage.getItem("interview-atlas-v1")).documents?.length === 3);
+  await phone.waitForFunction(count => JSON.parse(localStorage.getItem("interview-atlas-v1")).documents?.length === count, librarySeed.documents.length);
   await phone.reload();
   await phone.locator("#sync-status").filter({ hasText: /^Synced/ }).waitFor();
   assert.equal(await phone.locator("#sync-form").count(), 0);

@@ -1,6 +1,6 @@
 import { freshState, problemDefaults } from "./curriculum.js";
 import { GitHubStore, SyncEngine, SYNC_REPO } from "./sync.js";
-import { allNotes, canRead, headings, noteUrl, renderMarkdown, sectionFor } from "./notes.js";
+import { allNotes, canRead, headings, noteKind, noteUrl, renderMarkdown, sectionFor } from "./notes.js";
 import { STATUSES, INDEPENDENCE, UNDERSTANDING, completed, attempted, today, addDays,
   minutesFor, statistics, startAttempt, queueReview, recordReview, carryForward, deleteProblem,
   validateState, csvExport } from "./model.js";
@@ -195,20 +195,30 @@ function notesView() {
       `<button data-view="notes">Back to library</button><button data-action="download-note">Download Markdown</button>`);
     if (!canRead(doc, state)) return top + `<div class="notice">These notes contain solutions. Start the linked problems before opening them.</div><div class="actions">${linked.filter(p => !attempted(p)).map(p => `<button data-edit="${p.id}">${e(p.title)}</button>`).join("")}</div>`;
     const contents = headings(doc.markdown).filter(h => h.level === 2);
+    const related = notes.filter(n => n.id !== doc.id && n.topicId === doc.topicId
+      && (noteKind(doc) === "reference" ? noteKind(n) === "problem" : noteKind(n) === "reference"));
     return top + `<div class="actions note-problems">${linked.map(p => `<button data-edit="${p.id}">${p.id}. ${e(p.title)}</button>`).join("")}</div>
+    ${related.length ? `<nav class="note-related" aria-label="Related notes">${related.map(n => `<a href="${e(noteUrl(n.id))}">${noteKind(n) === "reference" ? "Topic reference · " : ""}${e(n.title)} →</a>`).join("")}</nav>` : ""}
     ${contents.length ? `<details class="disclosure note-contents"><summary>On this page · ${contents.length} sections</summary><nav aria-label="Note contents">${contents.map(h => `<a href="${e(noteUrl(doc.id, h.id))}">${e(h.text)}</a>`).join("")}</nav></details>` : ""}
-    <article class="card note-body" id="note-start" tabindex="-1">${renderMarkdown(doc.markdown, doc.id, { skipTitle: true })}</article>
+    <article class="card note-body" id="note-start" tabindex="-1">${renderMarkdown(doc.markdown, doc.id, { skipTitle: true, foldSections: true })}</article>
     <p class="fine space">Source: ${e(doc.source)}. References to local C++ files remain in your Interviews folder.</p>`;
   }
   const query = noteSearch.trim().toLowerCase();
   const filtered = notes.filter(n => `${n.title} ${canRead(n, state) ? n.markdown : ""}`.toLowerCase().includes(query));
   const groups = [...state.topics.map(t => ({ id: t.id, name: t.name })), { id: null, name: "Interview preparation" }];
-  return heading("Study notes", "Everything you've learned, organized by topic.")
+  const card = n => `<a class="card note-card note-${e(noteKind(n))}" href="${e(noteUrl(n.id))}"><span class="badge">${({ reference: "Topic reference", problem: "Problem notes", archive: "Detailed guide", quick: "Personal reminder", guide: "Study guide" })[noteKind(n)]}</span><h3>${e(n.title)}</h3><small>${canRead(n, state) ? noteKind(n) === "reference" ? "Concepts · C++ syntax · Common mistakes" : `${headings(n.markdown).filter(h => h.level === 2).length} short sections` : "Unlock by starting the linked problems"}</small><span class="note-open">Read notes →</span></a>`;
+  return heading("Study notes", "Start with a topic reference. Open a problem when you need its examples or your mistakes.")
     + `<label class="notes-search">Search notes<input id="notes-search" value="${e(noteSearch)}" placeholder="Problem, concept, or a mistake to revisit"></label>`
     + (!(state.documents || []).length ? intro : "")
     + groups.map(group => {
       const docs = filtered.filter(n => n.topicId === group.id);
-      return docs.length ? `<section class="notes-group"><h2>${e(group.name)}</h2><div class="grid note-cards">${docs.map(n => `<a class="card note-card" href="${e(noteUrl(n.id))}"><span class="badge">${n.id.startsWith("problem-") ? "Quick notes" : "Study guide"}</span><h3>${e(n.title)}</h3><small>${canRead(n, state) ? `${headings(n.markdown).filter(h => h.level === 2).length} sections · ${n.links.length} linked problems` : "Unlock by starting the linked problems"}</small><span class="note-open">Read notes →</span></a>`).join("")}</div></section>` : "";
+      const references = docs.filter(n => noteKind(n) === "reference");
+      const main = docs.filter(n => ["problem", "guide"].includes(noteKind(n)));
+      const extra = docs.filter(n => ["archive", "quick"].includes(noteKind(n)));
+      return docs.length ? `<section class="notes-group"><h2>${e(group.name)}</h2>
+        ${references.length ? `<div class="grid note-cards topic-references">${references.map(card).join("")}</div>` : ""}
+        ${main.length ? `<div class="grid note-cards">${main.map(card).join("")}</div>` : ""}
+        ${extra.length ? `<details class="disclosure note-archive"${query ? " open" : ""}><summary>Detailed guides & personal reminders · ${extra.length}</summary><div class="grid note-cards">${extra.map(card).join("")}</div></details>` : ""}</section>` : "";
     }).join("") + (!filtered.length ? `<div class="empty">${notes.length ? "No matching notes." : "Your reminders will appear here after sync. Quick notes from attempted problems appear here too."}</div>` : "");
 }
 function navigate(nextView, docId = null, section = "") {
@@ -287,6 +297,8 @@ function render() {
   }));
   if (view === "notes" && pendingSection && $("#note-start")) {
     const target = document.getElementById(pendingSection) || $("#note-start");
+    for (let parent = target.parentElement; parent; parent = parent.parentElement)
+      if (parent.tagName === "DETAILS") parent.open = true;
     pendingSection = null;
     target.scrollIntoView({ block: "start" }); target.focus({ preventScroll: true });
   }
@@ -300,7 +312,8 @@ function editProblem(id = null) {
   editId = id;
   const p = id ? state.problems.find(p => p.id === id) : problemDefaults(1, "", "E", state.topics[0].id);
   const reveal = !id || attempted(p);
-  const linkedDocs = reveal ? (state.documents || []).filter(doc => doc.links.some(link => link.problemId === id)) : [];
+  const linkedDocs = reveal ? (state.documents || []).filter(doc => doc.links.some(link => link.problemId === id)
+    || (doc.topicId === p.topicId && noteKind(doc) === "reference")) : [];
   const identityFields = `${field("LeetCode ID", "id", id || "", "number", `min="1" required ${id ? "readonly" : ""}`)}
     ${field("Problem name", "title", p.title, "text", "required")}
     ${field("Direct LeetCode link", "url", p.url, "url", "required")}
@@ -308,7 +321,7 @@ function editProblem(id = null) {
     ${select("Difficulty", "difficulty", choices(["E", "M", "H"], p.difficulty))}`;
   openDialog(id ? `${p.id}. ${p.title}` : "Add a problem", `
     ${id ? `<div class="problem-meta">${diff(p)}<a href="${e(p.url)}" target="_blank" rel="noopener noreferrer">Open on LeetCode ↗</a></div>` : ""}
-    ${linkedDocs.length ? `<div class="linked-notes">${linkedDocs.map(doc => `<a href="${e(noteUrl(doc.id, sectionFor(doc, id)))}">Study notes · ${e(doc.title)} →</a>`).join("")}</div>` : ""}
+    ${linkedDocs.length ? `<div class="linked-notes">${linkedDocs.map(doc => `<a href="${e(noteUrl(doc.id, noteKind(doc) === "problem" ? "" : sectionFor(doc, id)))}">${noteKind(doc) === "reference" ? "Topic reference" : "Study notes"} · ${e(doc.title)} →</a>`).join("")}</div>` : ""}
     <form id="problem-form" class="space"><div class="grid">
     ${!id ? `<div class="form-grid">${identityFields}</div>` : ""}
     ${select("Status", "status", choices(STATUSES, p.status))}

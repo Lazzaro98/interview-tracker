@@ -5,10 +5,38 @@ import { validateState } from "../site/model.js";
 import { headings } from "../site/notes.js";
 
 const sources = [
-  { id: "doc-group-anagrams", title: "Group Anagrams", topicId: "topic-1",
+  ...[
+    ["arrays", "Arrays & Hashing", "topic-1", "Arrays and Hashing", "Arrays and Hashing Reference.md"],
+    ["stack", "Stack & Queue", "topic-6", "Stack", "Stack and Queue Reference.md"],
+    ["binary", "Binary Search", "topic-4", "Binary Search", "Binary Search Reference.md"],
+    ["window", "Sliding Window", "topic-3", "Sliding Window", "Sliding Window Reference.md"],
+    ["lists", "Linked Lists", "topic-5", "Linked List", "Linked Lists Reference.md"]
+  ].map(([id, title, topicId, folder, file]) => ({
+    id: `doc-reference-${id}`, title, topicId, folder, file, kind: "reference", links: []
+  })),
+  ...[
+    [217, "Contains Duplicate", "Contains Duplicate Notes.md", "Moj pristup i zamke"],
+    [242, "Valid Anagram", "Valid Anagram Notes.md", "Moj pristup i vazne razlike"],
+    [1, "Two Sum", "Two Sum Notes.md", "Moj pristup i greska sa indeksima"],
+    [49, "Group Anagrams", "Group Anagrams Revision.md", "Moj pristup i zamke"],
+    [238, "Product of Array Except Self", "Product Except Self Notes.md", "Moj proces i zasto je bitan"],
+    [128, "Longest Consecutive Sequence", "Longest Consecutive Notes.md", "Amortized analysis — objasni zbir, ne izgled petlji"],
+    [560, "Subarray Sum Equals K · In progress", "Subarray Sum Progress.md", "Sta vec razumem"]
+  ].map(([problemId, title, file, heading]) => ({
+    id: `doc-problem-${problemId}`, title, topicId: "topic-1", folder: "Arrays and Hashing", file,
+    kind: "problem", links: [{ problemId, heading }]
+  })),
+  ...[
+    [20, "Valid Parentheses", "Valid Parentheses Notes.md", "Moj pristup i invarijanta"],
+    [155, "Min Stack", "Min Stack Notes.md", "Moja ideja i implementacione greske"]
+  ].map(([problemId, title, file, heading]) => ({
+    id: `doc-problem-${problemId}`, title, topicId: "topic-6", folder: "Stack", file,
+    kind: "problem", links: [{ problemId, heading }]
+  })),
+  { id: "doc-group-anagrams", title: "Group Anagrams · Original detailed guide", topicId: "topic-1", kind: "archive",
     folder: "Arrays and Hashing", file: "Group Anagrams.md",
     links: [{ problemId: 49, heading: "Zadatak i glavna ideja" }] },
-  { id: "doc-binary-search", title: "Binary Search — boundaries, mistakes & patterns", topicId: "topic-4",
+  { id: "doc-binary-search", title: "Binary Search — boundaries, mistakes & patterns", topicId: "topic-4", kind: "archive",
     folder: "Binary Search", file: "Binary Search.md",
     links: [
       { problemId: 704, heading: "1. Kako samostalno biram granice" },
@@ -17,10 +45,10 @@ const sources = [
       { problemId: 153, heading: "7. LC 153: prelom sam uspeo da izvedem na papiru" },
       { problemId: 33, heading: "9. LC 33 u jednom prolazu: gde mi se ideja raspadala u kodu" }
     ] },
-  { id: "doc-sliding-window", title: "Longest Substring Without Repeating Characters", topicId: "topic-3",
+  { id: "doc-sliding-window", title: "Longest Substring Without Repeating Characters", topicId: "topic-3", kind: "problem",
     folder: "Sliding Window", file: "Longest Substring Without Repeating Characters.md",
     links: [{ problemId: 3, heading: "Moje resenje: klizni prozor + frekvencije" }] },
-  { id: "doc-reverse-list", title: "Reverse Linked List", topicId: "topic-5",
+  { id: "doc-reverse-list", title: "Reverse Linked List", topicId: "topic-5", kind: "problem",
     folder: "Linked List", file: "Reverse Linked List.md",
     links: [{ problemId: 206, heading: "Moje resenje" }] },
   { id: "doc-interview-preparation", title: "Interview preparation", topicId: null,
