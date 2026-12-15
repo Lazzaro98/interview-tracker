@@ -16,9 +16,38 @@ curriculum contains 100 LeetCode problems across 14 ordered topics.
 
 ## Your data
 
-Progress is saved in the browser's local storage. It is **not automatically synced**
-to other devices or GitHub. Export JSON regularly and import it on another device.
-Import replaces the destination browser's workspace after confirmation.
+Progress is saved locally first. Optional automatic GitHub sync is available in
+**Data & settings**. Connect each device with a fine-grained personal access token:
+select only `Lazzaro98/interview-tracker-data`, grant **Contents: Read and write**,
+and set an expiration. Never use a broad classic token or commit credentials.
+
+Edits upload after a short debounce; connected pages poll every 30 seconds and
+refresh when brought to the foreground or back online. This requires an open page;
+mobile browsers may suspend background tabs. Network failures retry with backoff,
+without discarding local changes. Reconnect when the token expires.
+
+The token stays in session storage unless you explicitly choose **Remember on this
+trusted device**. Remember uses unencrypted local storage, accessible to scripts on
+the same origin (including other GitHub Pages projects under the same account).
+Restrict the token to the data repository. It is sent only to `api.github.com`,
+never embedded in the application, URLs, JSON backups, or the synced workspace.
+Disconnect removes the token from this browser; revoke it in GitHub settings to
+invalidate it everywhere.
+
+Progress is stored as `progress.json` in a separate **private** repository, with
+GitHub's commit history as an additional recovery layer. No client encryption key
+is necessary; repository access controls protect the cloud copy. The public site
+contains no plaintext personal progress. GitHub is the storage provider.
+
+SHA-checked writes and three-way merging preserve independent edits to different
+problems/fields. Concurrent edits to the same field or incompatible histories/plans
+pause sync and show an explicit copy choice, with a download of both workspaces.
+An existing unsynced device also requires a choice on first connection if copies
+differ. Finish an open edit before remote changes are applied. Stale browser tabs
+must be reloaded before editing/syncing.
+
+Export JSON regularly as an independent backup. Import replaces the device's
+workspace after confirmation and is also synced when connected.
 
 The repository includes only a generic curriculum in plaintext. An optional
 `bootstrap.json` is an AES-GCM-encrypted initial progress snapshot. The personal

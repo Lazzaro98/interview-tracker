@@ -1,4 +1,5 @@
 import { freshState, problemDefaults } from "./curriculum.js";
+import { GitHubStore, SyncEngine, SYNC_REPO } from "./sync.js";
 import { STATUSES, INDEPENDENCE, UNDERSTANDING, completed, attempted, today, addDays,
   minutesFor, statistics, startAttempt, queueReview, recordReview, carryForward, deleteProblem,
   validateState, csvExport } from "./model.js";
@@ -12,11 +13,45 @@ let view = "overview", selectedDate = today(), editId = null;
 let filters = { text: "", topic: "", status: "", difficulty: "", sort: "curriculum" };
 const expanded = new Set();
 let toastTimer;
+const TOKEN_KEY = "interview-atlas-sync-token";
+const BASE_KEY = "interview-atlas-sync-base";
+let syncEngine = null, syncMessage = "Sync not connected", syncKind = "";
+function reportSync(message, kind = "") {
+  syncMessage = message; syncKind = kind;
+  $("#sync-status").textContent = kind === "conflict" ? "Sync conflict · open settings"
+    : kind === "error" ? "Sync paused · open settings" : message;
+  $("#sync-status").title = message;
+  const status = $("#sync-detail");
+  if (status) status.textContent = message;
+  const conflict = $("#sync-conflict");
+  if (conflict) conflict.hidden = kind !== "conflict";
+}
+function startSync(token) {
+  syncEngine?.stop();
+  let base = null;
+  try {
+    const record = JSON.parse(localStorage.getItem(BASE_KEY));
+    if (record?.repo === SYNC_REPO) base = validateState(record.state);
+  } catch { /* Without a baseline, connecting requires an explicit choice if copies differ. */ }
+  syncEngine = new SyncEngine({
+    store: new GitHubStore(token), base,
+    read: () => {
+      if (storageBlocked || localStorage.getItem(KEY) !== stored) throw new Error("Reload this tab before syncing.");
+      return state;
+    },
+    canSync: () => !storageBlocked && !$("#editor").open
+      && !document.activeElement?.matches("input, textarea, select"),
+    apply: next => { persist(next, false, false); render(); },
+    remember: (next, sha) => localStorage.setItem(BASE_KEY, JSON.stringify({ repo: SYNC_REPO, state: next, sha })),
+    report: reportSync
+  });
+  syncEngine.schedule(0);
+}
 function toast(message) {
   $("#toast").textContent = message; $("#toast").classList.add("visible");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => $("#toast").classList.remove("visible"), 5500);
 }
-function persist(next, force = false) {
+function persist(next, force = false, sync = true) {
   const valid = validateState(next);
   if (storageBlocked && !force) throw new Error("Storage is unavailable or damaged. Export your data, then use Import to recover.");
   if (!force && localStorage.getItem(KEY) !== stored) throw new Error("Another tab changed this workspace. Reload before saving.");
@@ -24,6 +59,10 @@ function persist(next, force = false) {
   localStorage.setItem(KEY, serialized);
   stored = serialized; state = valid; storageBlocked = false; brokenStorage = null;
   $("#save-state").textContent = "Saved on this device · " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (sync && syncEngine) {
+    if (!syncEngine.conflict) reportSync("Saved locally · waiting to sync");
+    syncEngine.schedule();
+  }
 }
 function mutate(fn) {
   try { const copy = structuredClone(state); fn(copy); persist(copy); render(); return true; }
@@ -154,10 +193,26 @@ function planner() {
     <section class="card space"><h2>Logged time</h2>${state.sessions.map((s, index) => ({ s, index })).filter(({ s }) => s.date === selectedDate).map(({ s, index }) => `<div class="plan-row"><div>${e(state.problems.find(p => p.id === s.problemId)?.title)}<small> · ${s.minutes} minutes</small></div><button class="danger" data-session-remove="${index}">Remove log</button></div>`).join("") || `<p class="muted">No time logged on this date.</p>`}</section>`;
 }
 function dataView() {
-  return heading("Your data, your workspace.", "Local-first storage. No account, tracking scripts, or background uploads.")
-    + `<div class="grid two-col"><section class="card"><h2>Backup & transfer</h2><p class="muted">Changes persist in this browser, not across devices. Export JSON after a study session and import it on your iPad or another computer. Clearing browser data removes this device's copy.</p>
+  return heading("Your data, your workspace.", "Local-first storage with optional automatic sync through your GitHub account.")
+    + `<section class="card"><h2>Automatic device sync</h2>
+    <p id="sync-detail" role="status">${e(syncMessage)}</p>
+    <p class="muted">Connect once on each device. Saved edits upload automatically; other connected devices check every 30 seconds while this page is open. Offline changes stay here until you reconnect.</p>
+    <div id="sync-conflict"${syncKind === "conflict" ? "" : " hidden"} class="notice">
+    <strong>Different copies need your decision.</strong><p>No copy has been overwritten. Download both copies before choosing; the chosen workspace replaces the other one.</p>
+    <div class="actions"><button data-action="sync-backup">Download both copies</button><button data-action="sync-local">Keep this device</button><button data-action="sync-cloud">Use cloud copy</button></div></div>
+    ${syncEngine ? `<div class="actions"><button data-action="sync-now">Sync now</button><button data-action="sync-disconnect">Disconnect this device</button></div>
+    <p class="fine space">Sync target: ${e(SYNC_REPO)}. Disconnecting keeps your local progress and the cloud copy.</p>`
+      : `<ol class="list"><li><a href="https://github.com/settings/personal-access-tokens/new?name=Interview+Atlas+sync&amp;target_name=Lazzaro98&amp;expires_in=90&amp;contents=write" target="_blank" rel="noreferrer">Create a fine-grained GitHub token</a>.</li>
+    <li>Choose <strong>Only select repositories → interview-tracker-data</strong>, and <strong>Contents → Read and write</strong>. Keep other permissions unchanged; set an expiration.</li>
+    <li>Paste it below on each device. Never send the token in chat or put it in a URL.</li></ol>
+    <form id="sync-form" class="grid">
+    <label>Fine-grained token<input name="token" type="password" autocomplete="off" spellcheck="false" required placeholder="github_pat_…"></label>
+    <label><input name="remember" type="checkbox"> Remember on this trusted device</label>
+    <p class="fine">Without Remember, the token lasts for this tab's session. Remember stores it unencrypted in browser storage; scripts on this site can access it. Only use a token restricted to the data repository. Your token is sent only to api.github.com, never included in backups or the public site.</p>
+    <button class="primary">Connect sync</button></form>`}</section>
+    <div class="grid two-col space"><section class="card"><h2>Backup & transfer</h2><p class="muted">JSON backups are still recommended. Clearing browser data removes this device's copy and saved connection. Reconnect to recover your last synced workspace.</p>
     <div class="actions"><button class="primary" data-action="export">Export JSON</button><button data-action="import">Import JSON</button><button data-action="csv">Export CSV</button></div>
-    <p class="fine space">JSON is the full, restorable backup, including review history and daily plans. CSV is a spreadsheet report, not a backup. Import replaces this browser's current workspace after confirmation.</p>
+    <p class="fine space">JSON is the full, restorable backup, including review history and daily plans. CSV is a spreadsheet report, not a backup. Import replaces this browser's current workspace and is synced when connected.</p>
     ${brokenStorage ? `<button class="danger" data-action="recover">Download damaged stored data</button>` : ""}
     <div class="notice info space">The public application contains a generic curriculum only. A personal setup link decrypts your initial progress in your browser. Keep that link private. It is an initial snapshot, not cross-device sync.</div></section>
     <section class="card"><h2>Study settings</h2><form id="settings-form" class="grid">
@@ -279,6 +334,22 @@ document.addEventListener("click", async event => {
     return;
   }
   if (d.action === "close") $("#editor").close();
+  if (d.action === "sync-now") { syncEngine?.sync(); return; }
+  if (d.action === "sync-disconnect") {
+    syncEngine?.stop(); syncEngine = null;
+    localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY);
+    reportSync("Sync disconnected · progress kept on this device"); render(); return;
+  }
+  if (d.action === "sync-backup" && syncEngine?.conflict) {
+    download(`interview-atlas-conflict-${today()}.json`,
+      JSON.stringify({ local: state, cloud: syncEngine.conflict.remote }, null, 2), "application/json");
+    toast("Both copies downloaded. Each nested workspace can be saved separately and imported."); return;
+  }
+  if (["sync-local", "sync-cloud"].includes(d.action) && syncEngine?.conflict) {
+    if (confirm("Use this entire workspace and replace the other copy? Download both copies first if you need to combine them."))
+      await syncEngine.sync(d.action === "sync-local" ? "local" : "cloud");
+    return;
+  }
   if (d.action === "add-problem") editProblem();
   if (d.action === "export") download(`interview-atlas-${today()}.json`, JSON.stringify(state, null, 2), "application/json");
   if (d.action === "csv") download(`interview-atlas-${today()}.csv`, "\uFEFF" + csvExport(state), "text/csv;charset=utf-8");
@@ -306,6 +377,16 @@ document.addEventListener("submit", event => {
   event.preventDefault();
   const form = event.target, formId = form.getAttribute("id"), f = new FormData(form), val = key => String(f.get(key) ?? "");
   const optionalNumber = key => val(key) === "" ? null : Number(val(key));
+  if (formId === "sync-form") {
+    try {
+      const token = val("token").trim();
+      if (!/^github_pat_[A-Za-z0-9_]+$/.test(token)) throw new Error("Use a fine-grained token starting with github_pat_, restricted to interview-tracker-data.");
+      localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY);
+      (f.has("remember") ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
+      form.reset(); startSync(token); render();
+    } catch (error) { toast(error.message); }
+    return;
+  }
   let success = false;
   if (formId === "problem-form") success = mutate(s => {
     const isNew = editId === null;
@@ -359,8 +440,8 @@ $("#import-file").addEventListener("change", async event => {
   try {
     if (file.size > 10 * 1024 * 1024) throw new Error("Choose a JSON file smaller than 10 MB.");
     const candidate = validateState(JSON.parse(await file.text()));
-    if (!confirm(`Replace this browser's workspace with ${candidate.problems.length} problems from this backup?`)) return;
-    persist(candidate, true); render(); toast("Backup imported. Other devices are unchanged.");
+    if (!confirm(`Replace this browser's workspace with ${candidate.problems.length} problems from this backup?${syncEngine ? " This change will also sync to connected devices." : ""}`)) return;
+    persist(candidate, true); render(); toast(syncEngine ? "Backup imported. Sync scheduled." : "Backup imported. Other devices are unchanged.");
   } catch (error) { toast(`Import failed: ${error.message}`); }
 });
 window.addEventListener("storage", event => {
@@ -397,5 +478,14 @@ async function initialize() {
   const next = statistics(state).next;
   if (next) expanded.add(next.topicId);
   render();
+  try {
+    const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+    if (token) startSync(token);
+  } catch { reportSync("Sync storage unavailable", "error"); }
 }
+window.addEventListener("online", () => syncEngine?.schedule(0));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") syncEngine?.schedule(0);
+});
+$("#editor").addEventListener("close", () => syncEngine?.schedule());
 await initialize();

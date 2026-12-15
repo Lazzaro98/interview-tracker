@@ -180,7 +180,111 @@ try {
   assert.deepEqual(await data(), latest);
   assert(!requests.some(url => key && url.includes(key)));
   assert.deepEqual(errors, []);
-  console.log("Browser checks passed: private initialization, no hint leakage, editing, mastery, reviews, planner, topic order, CRUD, JSON transfer, persistence, and tablet/mobile layout.");
+
+  // Two isolated browser contexts represent a computer and a phone.
+  let cloud = structuredClone(fixture), revision = 1, offline = false, denied = false, writes = 0;
+  cloud.problems[0].status = "DONE";
+  cloud.problems[0].notes = "Initial cloud progress";
+  const firstId = cloud.problems[0].id;
+  const connect = async remember => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const diagnostics = [];
+    await ctx.route("https://api.github.com/**", async route => {
+      const req = route.request();
+      const reply = (status, body) => route.fulfill({
+        status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" },
+        body: JSON.stringify(body)
+      });
+      if (offline) return reply(503, {});
+      if (denied) return reply(401, {});
+      assert.equal(req.headers().authorization, "Bearer github_pat_test_only");
+      if (!req.url().includes("/contents/")) return reply(200, { private: true });
+      if (req.method() === "PUT") {
+        const body = req.postDataJSON();
+        if (body.sha !== String(revision)) return reply(409, {});
+        cloud = validateState(JSON.parse(Buffer.from(body.content, "base64").toString()));
+        assert(!JSON.stringify(cloud).includes("github_pat_"));
+        writes++; revision++;
+        return reply(200, { content: { sha: String(revision) } });
+      }
+      return reply(200, { sha: String(revision), size: 1000, encoding: "base64",
+        content: Buffer.from(JSON.stringify(cloud)).toString("base64") });
+    });
+    const p = await ctx.newPage();
+    p.on("console", message => diagnostics.push(message.text()));
+    p.on("requestfailed", request => diagnostics.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText}`));
+    p.on("pageerror", error => errors.push(error.message));
+    p.on("dialog", dialog => dialog.accept());
+    await p.goto(base);
+    await p.locator('nav [data-view="data"]').click();
+    await p.locator('[name="token"]').fill("github_pat_test_only");
+    if (remember) await p.locator('[name="remember"]').check();
+    await p.getByRole("button", { name: "Connect sync", exact: true }).click();
+    try {
+      await p.waitForFunction(() => JSON.parse(localStorage.getItem("interview-atlas-v1"))?.problems[0].notes === "Initial cloud progress");
+    } catch (error) {
+      throw new Error(JSON.stringify({ sync: await p.locator("#sync-status").innerText(),
+        detail: await p.locator("#sync-detail").innerText(),
+        toast: await p.locator("#toast").innerText(), errors, diagnostics,
+        focus: await p.evaluate(() => document.activeElement.tagName) }), { cause: error });
+    }
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    assert.equal(await p.evaluate(() => !!localStorage.getItem("interview-atlas-sync-token")), remember);
+    return p;
+  };
+  const desktop = await connect(false), phone = await connect(true);
+  assert.equal(writes, 0, "Connecting an empty device must not erase cloud progress");
+  const changeNotes = async (p, text) => {
+    await p.locator('nav [data-view="curriculum"]').click();
+    await p.locator("#search").fill(String(firstId));
+    await p.locator(`[data-edit="${firstId}"]`).first().click();
+    await p.locator('#editor [name="notes"]').fill(text);
+    await p.getByRole("button", { name: "Save problem", exact: true }).click();
+  };
+  const waitNote = (p, note, timeout = 10000) => p.waitForFunction(
+    value => JSON.parse(localStorage.getItem("interview-atlas-v1"))?.problems[0].notes === value, note, { timeout });
+  await changeNotes(desktop, "Automatic computer update");
+  // Do not press Sync now: exercise the actual polling interval on the phone.
+  await waitNote(phone, "Automatic computer update", 45000);
+  assert.equal(cloud.problems[0].notes, "Automatic computer update");
+  await phone.reload();
+  await phone.locator("#sync-status").filter({ hasText: /^Synced/ }).waitFor();
+  assert.equal(await phone.locator("#sync-form").count(), 0);
+
+  offline = true;
+  await changeNotes(desktop, "Offline computer update");
+  await desktop.locator('nav [data-view="data"]').click();
+  await desktop.getByRole("button", { name: "Sync now", exact: true }).click();
+  await desktop.locator("#sync-detail").filter({ hasText: /unavailable/ }).waitFor();
+  assert.equal(cloud.problems[0].notes, "Automatic computer update");
+  await waitNote(desktop, "Offline computer update");
+  await changeNotes(phone, "Different offline phone update");
+  offline = false;
+  await desktop.evaluate(() => window.dispatchEvent(new Event("online")));
+  await desktop.locator("#sync-status").filter({ hasText: /^Synced/ }).waitFor();
+  assert.equal(cloud.problems[0].notes, "Offline computer update");
+  await phone.locator('nav [data-view="data"]').click();
+  await phone.evaluate(() => window.dispatchEvent(new Event("online")));
+  await phone.locator("#sync-conflict:not([hidden])").waitFor();
+  assert(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  assert.equal(cloud.problems[0].notes, "Offline computer update");
+  await waitNote(phone, "Different offline phone update");
+  const [both] = await Promise.all([
+    phone.waitForEvent("download"), phone.getByRole("button", { name: "Download both copies", exact: true }).click()
+  ]);
+  const copies = JSON.parse(await readFile(await both.path(), "utf8"));
+  assert.equal(copies.local.problems[0].notes, "Different offline phone update");
+  assert.equal(copies.cloud.problems[0].notes, "Offline computer update");
+  await phone.getByRole("button", { name: "Use cloud copy", exact: true }).click();
+  await waitNote(phone, "Offline computer update");
+  denied = true;
+  await phone.getByRole("button", { name: "Sync now", exact: true }).click();
+  await phone.locator("#sync-detail").filter({ hasText: /token expired or invalid/ }).waitFor();
+  await phone.getByRole("button", { name: "Disconnect this device", exact: true }).click();
+  assert.equal(await phone.evaluate(() => localStorage.getItem("interview-atlas-sync-token")), null);
+  await waitNote(phone, "Offline computer update");
+  assert.deepEqual(errors, []);
+  console.log("Browser checks passed: initialization, editing, mastery, reviews, planner, CRUD, backups, mobile layout, automatic two-device sync, reconnect, offline recovery, conflicts, expired tokens, and disconnect.");
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));
