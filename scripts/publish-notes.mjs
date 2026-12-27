@@ -37,7 +37,8 @@ const sources = [
   })),
   ...[
     [121, "Best Time to Buy and Sell Stock", "Best Time to Buy and Sell Stock Notes.md", "Moj pristup"],
-    [643, "Maximum Average Subarray I", "Maximum Average Subarray I Notes.md", "Moj pristup"]
+    [643, "Maximum Average Subarray I", "Maximum Average Subarray I Notes.md", "Moj pristup"],
+    [209, "Minimum Size Subarray Sum", "Minimum Size Subarray Sum Notes.md", "Moj pristup"]
   ].map(([problemId, title, file, heading]) => ({
     id: `doc-problem-${problemId}`, title, topicId: "topic-3", folder: "Sliding Window", file,
     kind: "problem", links: [{ problemId, heading }]
