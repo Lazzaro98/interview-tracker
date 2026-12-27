@@ -104,7 +104,20 @@ const summaries = {
   1188: "Implementiraj thread-safe queue ogranicenog kapaciteta. enqueue ceka kada je queue pun, dequeue ceka kada je prazan, a size vraca broj elemenata.",
   359: "Za poruke sa timestamp-ovima odredi da li poruka sme biti ispisana. Isti tekst sme da bude prihvacen najvise jednom u deset sekundi.",
   912: "Sortiraj niz celih brojeva neopadajuce bez koriscenja gotove sort funkcije. Cilj je O(n log n) vreme uz sto manje dodatne memorije.",
-  344: "Obrni dati niz karaktera in-place, uz O(1) dodatne memorije."
+  344: "Obrni dati niz karaktera in-place, uz O(1) dodatne memorije.",
+  525: "Dat je niz koji sadrzi samo nule i jedinice. Vrati duzinu najduzeg neprekidnog podniza sa jednakim brojem nula i jedinica.",
+  287: "Niz od n + 1 celih brojeva sadrzi samo vrednosti od 1 do n, pa se bar jedna vrednost ponavlja. Postoji tacno jedna ponovljena vrednost; vrati je bez menjanja niza, uz O(1) dodatne memorije.",
+  454: "Data su cetiri niza iste duzine. Prebroj cetvorke indeksa, po jedan iz svakog niza, za koje je zbir odgovarajucih elemenata nula.",
+  554: "Zid se sastoji od redova cigli iste ukupne sirine, a cigle u redu mogu biti razlicite sirine. Povuci jednu vertikalnu liniju odozgo nadole tako da preseca sto manje cigli; linija po ivici izmedju cigli ih ne preseca. Ne smes ici po spoljnim ivicama zida. Vrati najmanji broj presecenih cigli.",
+  532: "Dat je niz celih brojeva i broj k. Prebroj jedinstvene parove vrednosti iz niza (na razlicitim indeksima) cija je apsolutna razlika tacno k.",
+  1010: "Niz sadrzi trajanja pesama u sekundama. Prebroj parove pesama na razlicitim indeksima i < j ciji je ukupni zbir trajanja deljiv sa 60.",
+  986: "Data su dve liste zatvorenih intervala; u svakoj listi intervali su disjunktni i sortirani. Vrati sve preseke intervala iz prve liste sa intervalima iz druge liste.",
+  643: "Dat je niz celih brojeva i broj k. Nadji neprekidan podniz duzine tacno k sa najvecim prosekom i vrati taj prosek.",
+  209: "Dat je niz pozitivnih celih brojeva i target. Vrati najmanju duzinu neprekidnog podniza ciji je zbir bar target, ili 0 ako takav ne postoji.",
+  1004: "Dat je niz nula i jedinica i broj k. Mozes promeniti najvise k nula u jedinice. Vrati duzinu najduzeg neprekidnog podniza koji tada sadrzi samo jedinice.",
+  930: "Dat je niz nula i jedinica i broj goal. Prebroj neprazne neprekidne podnizove ciji je zbir tacno goal.",
+  1248: "Dat je niz celih brojeva i broj k. Podniz je nice ako sadrzi tacno k neparnih brojeva. Prebroj neprekidne nice podnizove.",
+  992: "Dat je niz celih brojeva i broj k. Prebroj neprekidne podnizove koji sadrze tacno k razlicitih vrednosti."
 };
 const examples = {
   217: ["nums = [8, 2, 8]", "true"],

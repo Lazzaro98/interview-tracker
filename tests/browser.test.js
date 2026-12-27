@@ -53,7 +53,7 @@ try {
     assert(!requests.some(url => url.includes(key)));
   }
   const stats = statistics(fixture);
-  assert(await page.getByText(`${stats.done} of 100 problems`, { exact: true }).isVisible());
+  assert(await page.getByText(`${stats.done} of 113 problems`, { exact: true }).isVisible());
   assert(await page.locator(".overview-metrics").getByText("0 mastered", { exact: true }).isVisible());
   assert.equal(await page.locator(".metric:visible").count(), 3);
   assert.equal(await page.locator(".chart:visible").count(), 0);
@@ -159,11 +159,11 @@ try {
   await page.locator('[name="title"]').fill("Temporary test problem");
   await page.locator('[name="url"]').fill("https://leetcode.com/problems/test-problem/");
   await page.getByRole("button", { name: "Save problem", exact: true }).click();
-  assert.equal((await data()).problems.length, 101);
+  assert.equal((await data()).problems.length, 114);
   await edit(9999);
   await page.locator("#problem-details > summary").click();
   await page.getByRole("button", { name: "Delete problem", exact: true }).click();
-  assert.equal((await data()).problems.length, 100);
+  assert.equal((await data()).problems.length, 113);
 
   await navigate("data");
   await page.locator('[name="intervals"]').fill("2, 5, 10, 20, 40");
@@ -199,7 +199,7 @@ try {
   const anonymous = await clean.newPage();
   await anonymous.goto(base);
   await anonymous.getByRole("heading", { name: "Your practice" }).waitFor();
-  assert(await anonymous.getByText("0 of 100 problems", { exact: true }).isVisible());
+  assert(await anonymous.getByText("0 of 113 problems", { exact: true }).isVisible());
   await anonymous.evaluate(() => localStorage.setItem("interview-atlas-v1", "{broken"));
   await anonymous.reload();
   await anonymous.getByText(/Stored data could not be loaded safely/).waitFor();

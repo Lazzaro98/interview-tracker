@@ -7,21 +7,35 @@ const definitions = [
     [49, "Group Anagrams", "M", "Frequency Counting"],
     [238, "Product of Array Except Self", "M", "Prefix & Suffix Products"],
     [128, "Longest Consecutive Sequence", "M", "Hash Set"],
-    [560, "Subarray Sum Equals K", "M", "Prefix Sum + Hash Map"]
+    [560, "Subarray Sum Equals K", "M", "Prefix Sum + Hash Map"],
+    [525, "Contiguous Array", "M", ""],
+    [287, "Find the Duplicate Number", "M", ""],
+    [454, "4Sum II", "M", ""],
+    [554, "Brick Wall", "M", ""],
+    [532, "K-diff Pairs in an Array", "M", ""],
+    [1010, "Pairs of Songs With Total Durations Divisible by 60", "M", ""]
   ]],
   ["Two Pointers", 1, ["Opposite Direction Pointers", "Sorted Array Traversal", "Duplicate Handling", "Pointer Movement Invariants"], [], [
     [125, "Valid Palindrome", "E", "Opposite Direction Pointers"],
     [167, "Two Sum II - Input Array Is Sorted", "M", "Sorted Array Traversal"],
     [15, "3Sum", "M", "Duplicate Handling"],
     [11, "Container With Most Water", "M", "Pointer Movement Invariants"],
-    [42, "Trapping Rain Water", "H", "Two Pointers"]
+    [42, "Trapping Rain Water", "H", "Two Pointers"],
+    [986, "Interval List Intersections", "M", ""]
   ]],
-  ["Sliding Window", 1, ["Fixed-size Window", "Variable-size Window", "Frequency Maps", "Window Expansion and Shrinking", "Amortized Analysis"], [], [
+  ["Sliding Window", 3, ["Fixed-size Window", "Variable-size Window", "Frequency Maps", "Window Expansion and Shrinking", "Amortized Analysis"], [], [
     [121, "Best Time to Buy and Sell Stock", "E", "Variable-size Window"],
     [3, "Longest Substring Without Repeating Characters", "M", "Frequency Maps"],
-    [424, "Longest Repeating Character Replacement", "M", "Variable-size Window"],
-    [567, "Permutation in String", "M", "Fixed-size Window"],
-    [76, "Minimum Window Substring", "H", "Variable-size Window"]
+    [643, "Maximum Average Subarray I", "E", "", "Day 1 — Fundamentals"],
+    [209, "Minimum Size Subarray Sum", "M", "", "Day 1 — Fundamentals"],
+    [1004, "Max Consecutive Ones III", "M", "", "Day 1 — Fundamentals"],
+    [567, "Permutation in String", "M", "Fixed-size Window", "Day 1 — Fundamentals"],
+    [424, "Longest Repeating Character Replacement", "M", "Variable-size Window", "Day 2 — Advanced Patterns and Subarray Counting"],
+    [930, "Binary Subarrays With Sum", "M", "", "Day 2 — Advanced Patterns and Subarray Counting"],
+    [1248, "Count Number of Nice Subarrays", "M", "", "Day 2 — Advanced Patterns and Subarray Counting"],
+    [992, "Subarrays with K Different Integers", "H", "", "Day 2 — Advanced Patterns and Subarray Counting"],
+    [76, "Minimum Window Substring", "H", "Variable-size Window", "Day 3 — Advanced Sliding Window"],
+    [239, "Sliding Window Maximum", "H", "Monotonic Deque", "Day 3 — Advanced Sliding Window"]
   ]],
   ["Binary Search", null, ["Standard Binary Search", "Lower and Upper Bound", "Rotated Sorted Arrays", "Binary Search on Answer"], [], [
     [704, "Binary Search", "E", "Standard Binary Search"],
@@ -43,8 +57,7 @@ const definitions = [
     [20, "Valid Parentheses", "E", "Stack Operations"],
     [155, "Min Stack", "M", "Auxiliary Stack"],
     [150, "Evaluate Reverse Polish Notation", "M", "Expression Evaluation"],
-    [739, "Daily Temperatures", "M", "Monotonic Stack"],
-    [239, "Sliding Window Maximum", "H", "Monotonic Deque"]
+    [739, "Daily Temperatures", "M", "Monotonic Stack"]
   ]],
   ["Binary Trees & Binary Search Trees", 3, [], ["Tree terminology", "Binary Tree vs. BST", "Recursion and call stack", "Preorder, Inorder, Postorder", "Level Order Traversal", "Recursive and iterative DFS", "BFS", "Balanced trees", "Height and depth"], [
     [226, "Invert Binary Tree", "E", "DFS", "Day 1 — Fundamentals and Traversals"],

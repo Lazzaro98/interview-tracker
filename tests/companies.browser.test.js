@@ -70,7 +70,7 @@ try {
   const bar = page.locator('[data-topic="topic-1"] > summary progress');
   assert(await bar.isVisible(), "Topic progress is visible on phones");
   assert.equal(await bar.getAttribute("value"), "6");
-  assert.equal(await bar.getAttribute("max"), "7");
+  assert.equal(await bar.getAttribute("max"), "13");
   if (!await page.locator('[data-topic="topic-1"]').evaluate(el => el.open))
     await page.locator('[data-topic="topic-1"] > summary').click();
   const row = page.locator('[data-topic="topic-1"] .problem-list tbody tr').first();

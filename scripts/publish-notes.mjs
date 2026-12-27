@@ -21,9 +21,24 @@ const sources = [
     [49, "Group Anagrams", "Group Anagrams Revision.md", "Moj pristup i zamke"],
     [238, "Product of Array Except Self", "Product Except Self Notes.md", "Moj proces i zasto je bitan"],
     [128, "Longest Consecutive Sequence", "Longest Consecutive Notes.md", "Amortized analysis — objasni zbir, ne izgled petlji"],
-    [560, "Subarray Sum Equals K · In progress", "Subarray Sum Progress.md", "Sta vec razumem"]
+    [560, "Subarray Sum Equals K", "Subarray Sum Notes.md", "Moj pristup: prefix sume i indeksi"]
   ].map(([problemId, title, file, heading]) => ({
     id: `doc-problem-${problemId}`, title, topicId: "topic-1", folder: "Arrays and Hashing", file,
+    kind: "problem", links: [{ problemId, heading }]
+  })),
+  ...[
+    [125, "Valid Palindrome", "Valid Palindrome Notes.md", "Pristup 1: in-place compaction"],
+    [15, "3Sum", "3Sum Notes.md", "Moj put do resenja"],
+    [11, "Container With Most Water", "Container With Most Water Notes.md", "Moj put do resenja"],
+    [42, "Trapping Rain Water", "Trapping Rain Water Notes.md", "Moj put do resenja"]
+  ].map(([problemId, title, file, heading]) => ({
+    id: `doc-problem-${problemId}`, title, topicId: "topic-2", folder: "Two Pointers", file,
+    kind: "problem", links: [{ problemId, heading }]
+  })),
+  ...[
+    [121, "Best Time to Buy and Sell Stock", "Best Time to Buy and Sell Stock Notes.md", "Moj pristup"]
+  ].map(([problemId, title, file, heading]) => ({
+    id: `doc-problem-${problemId}`, title, topicId: "topic-3", folder: "Sliding Window", file,
     kind: "problem", links: [{ problemId, heading }]
   })),
   ...[
