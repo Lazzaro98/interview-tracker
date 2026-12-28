@@ -40,7 +40,8 @@ const sources = [
     [643, "Maximum Average Subarray I", "Maximum Average Subarray I Notes.md", "Moj pristup"],
     [209, "Minimum Size Subarray Sum", "Minimum Size Subarray Sum Notes.md", "Moj pristup"],
     [1004, "Max Consecutive Ones III", "Max Consecutive Ones III Notes.md", "Moj pristup"],
-    [567, "Permutation in String", "Permutation in String Notes.md", "Moj pristup — dve frekvencijske mape"]
+    [567, "Permutation in String", "Permutation in String Notes.md", "Moj pristup — dve frekvencijske mape"],
+    [424, "Longest Repeating Character Replacement", "Longest Repeating Character Replacement Notes.md", "Moj pristup"]
   ].map(([problemId, title, file, heading]) => ({
     id: `doc-problem-${problemId}`, title, topicId: "topic-3", folder: "Sliding Window", file,
     kind: "problem", links: [{ problemId, heading }]
