@@ -14,7 +14,7 @@ test("merges independent problem edits, additions, deletion, and topic order", (
   assert.equal(result.problems[0].notes, "Local notes");
   assert.equal(result.problems[0].mistakes, "Cloud mistake");
   assert.equal(result.problems[1].notes, "Cloud notes");
-  assert.equal(result.problems.length, 112);
+  assert.equal(result.problems.length, 113);
   assert.deepEqual(result.topics, remote.topics);
   const added = structuredClone(base.problems[0]); added.id = 9999;
   local.problems.push(added);

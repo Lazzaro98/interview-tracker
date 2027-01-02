@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { freshState } from "../site/curriculum.js";
 import { validateState, statistics, recordReview, queueReview, startAttempt, carryForward, deleteProblem, csvExport, addDays, minutesFor } from "../site/model.js";
 
-test("curriculum contains all 113 unique problems in 14 ordered topics", () => {
+test("curriculum contains all 114 unique problems in 14 ordered topics", () => {
   const state = validateState(freshState());
-  assert.equal(state.problems.length, 113);
+  assert.equal(state.problems.length, 114);
   assert.equal(state.topics.length, 14);
   assert.deepEqual(state.problems.slice(0, 7).map(p => p.id), [217, 242, 1, 49, 238, 128, 560]);
   assert.equal(state.problems.find(p => p.id === 380).url, "https://leetcode.com/problems/insert-delete-getrandom-o1/");

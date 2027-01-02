@@ -33,6 +33,7 @@ const summaries = {
   155: "Napravi stack sa operacijama push, pop, top i getMin. getMin vraca trenutno najmanju vrednost. Operacije treba da imaju O(1) cenu.",
   150: "Izracunaj vrednost izraza zadatog u Reverse Polish Notation. Podrzani su +, -, * i /. Celobrojno deljenje odbacuje razlomljeni deo prema nuli.",
   739: "Za svaki dan vrati koliko dana treba cekati do prve strogo vise temperature. Ako takav dan ne postoji, za tu poziciju vrati nulu.",
+  853: "Na jednotracnom putu n automobila vozi ka cilju na poziciji target; za svaki su dati pocetna pozicija i brzina. Automobil ne moze da pretekne onaj ispred sebe: kada ga sustigne, nastavlja uz njega brzinom sporijeg i zajedno cine jednu kolonu. Automobil koji sustigne kolonu tacno na cilju takodje joj pripada. Vrati broj kolona koje stignu na cilj.",
   239: "Prozor duzine k pomera se kroz niz po jednu poziciju. Vrati maksimalni element za svaki polozaj prozora.",
   226: "Za dato binary tree zameni levi i desni subtree na svakom node-u. Vrati root izmenjenog stabla.",
   104: "Izracunaj maksimalnu dubinu binary tree-a: broj node-ova na najduzoj putanji od root-a do leaf-a. Prazno stablo ima dubinu nula.",

@@ -57,7 +57,8 @@ const definitions = [
     [20, "Valid Parentheses", "E", "Stack Operations"],
     [155, "Min Stack", "M", "Auxiliary Stack"],
     [150, "Evaluate Reverse Polish Notation", "M", "Expression Evaluation"],
-    [739, "Daily Temperatures", "M", "Monotonic Stack"]
+    [739, "Daily Temperatures", "M", "Monotonic Stack"],
+    [853, "Car Fleet", "M", ""]
   ]],
   ["Binary Trees & Binary Search Trees", 3, [], ["Tree terminology", "Binary Tree vs. BST", "Recursion and call stack", "Preorder, Inorder, Postorder", "Level Order Traversal", "Recursive and iterative DFS", "BFS", "Balanced trees", "Height and depth"], [
     [226, "Invert Binary Tree", "E", "DFS", "Day 1 — Fundamentals and Traversals"],

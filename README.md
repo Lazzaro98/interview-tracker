@@ -1,7 +1,7 @@
 # Interview Atlas
 
 A local-first, dark-mode technical interview preparation dashboard. The generic
-curriculum contains 113 LeetCode problems across 14 ordered topics.
+curriculum contains 114 LeetCode problems across 14 ordered topics.
 
 ## Features
 
